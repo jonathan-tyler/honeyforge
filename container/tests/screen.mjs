@@ -38,12 +38,36 @@ const buffer = terminal.buffer.active;
 const lines = Array.from(
   { length: terminal.rows },
   (_, row) =>
-    buffer.getLine(buffer.viewportY + row)?.translateToString(true) ?? "",
+    buffer
+      .getLine(buffer.viewportY + row)
+      ?.translateToString(true, 0, terminal.cols) ?? "",
 );
+const detailColumn =
+  terminal.cols >= 100 ? Math.floor((terminal.cols - 3) * 0.46) + 3 : 0;
+const detailLines = Array.from(
+  { length: terminal.rows },
+  (_, row) =>
+    buffer
+      .getLine(buffer.viewportY + row)
+      ?.translateToString(true, detailColumn, terminal.cols) ?? "",
+);
+const rightCaps = [];
+
+for (let row = 0; row < terminal.rows; row++) {
+  const line = buffer.getLine(buffer.viewportY + row);
+
+  for (let column = 0; column < terminal.cols; column++) {
+    if (line?.getCell(column)?.getChars() === "❭") {
+      rightCaps.push(column);
+    }
+  }
+}
 
 console.log(
   JSON.stringify({
     lines,
+    detailLines,
+    rightCaps,
     buffer: buffer.type,
     cursorVisible,
     modes: terminal.modes,

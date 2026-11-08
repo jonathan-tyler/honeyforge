@@ -6,7 +6,7 @@ No third-party source snippets are copied into the application.
 ## npm inventory and attribution
 
 [`licensing/dependencies.json`](licensing/dependencies.json) inventories every locked
-direct/transitive distribution, including development and platform-optional packages:
+third-party direct/transitive distribution, including development and platform-optional packages:
 exact version, registry origin, integrity, affected path, license, attribution location,
 inclusion, and modifications. Regenerate inside development with
 `node licensing/inventory.mjs` after changing the lockfile; review new permissions.
@@ -14,6 +14,15 @@ inclusion, and modifications. Regenerate inside development with
 The runtime retains complete production package directories, including original
 copyright/license files and assets. Development packages are not copied into it.
 Nothing in those packages has been materially modified.
+
+The terminal directly uses `string-width` (MIT, Copyright Sindre Sorhus), from
+<https://github.com/sindresorhus/string-width>, for display-cell measurement.
+Its original `node_modules/string-width/license` is retained with the package;
+the lockfile/inventory pins its registry origin and integrity. Its transitive
+dependencies were already included through OpenTUI and remain unmodified.
+Synthetic preview text is original honeyforge data, not a third-party asset.
+First-party workspace packages and npm links are not third-party distributions
+and are excluded from that inventory; the root MIT grant covers them.
 
 ### Bundled parser/query assets and layout code
 
@@ -85,3 +94,10 @@ Its npm license remains at `/usr/lib/node_modules_26/npm/LICENSE`; no
 `/usr/share/licenses` tree is provided by the selected base. This inventory and
 publisher source links do not assert that every inherited package has a standalone
 copyright file in the image, or waive any upstream redistribution obligation.
+
+The runtime additionally carries matching ICU 78.3 data from the pinned builder's
+`nodejs26-full-i18n` package. Its original Unicode-3.0 grant and bundled third-party
+notices remain at `/usr/share/licenses/nodejs26-full-i18n/LICENSE`. The data is
+unmodified. [`licensing/runtime-additions.json`](licensing/runtime-additions.json)
+records the producing image, RPM/source-RPM identities, installed path, and hash;
+it is separate from the unchanged default-base inventory.

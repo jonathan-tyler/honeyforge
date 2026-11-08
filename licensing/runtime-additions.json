@@ -1,0 +1,16 @@
+{
+  "sourceImage": "registry.access.redhat.com/hi/nodejs@sha256:18cbaa79d03295f54abab4f59ade050cc49281520aacd8100da61afd989be42b",
+  "package": "nodejs26-full-i18n-26.13.0-0.1.1.hum1.x86_64",
+  "sourceRpm": "nodejs26-26.13.0-0.1.1.hum1.src.rpm",
+  "origin": "https://nodejs.org",
+  "purpose": "Matching ICU 78.3 data for native Node grapheme segmentation",
+  "files": [
+    {
+      "path": "/usr/share/node-26/icudata/icudt78l.dat",
+      "sha256": "d5cf2a40dccbe471781ec7af85693bff542ff12f0b670c9630c4e72d60714b8b"
+    }
+  ],
+  "license": "Unicode-3.0 with retained bundled third-party notices",
+  "attribution": "/usr/share/licenses/nodejs26-full-i18n/LICENSE",
+  "materialModifications": "None; data and original license directory copied from the pinned build image"
+}

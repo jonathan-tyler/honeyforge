@@ -43,4 +43,13 @@ export default [
     plugins: { ownership },
     rules: { "ownership/boundaries": ["error", { root: import.meta.dirname }] },
   },
+  {
+    files: ["src/components/*/tests/**/*.ts"],
+    languageOptions: {
+      parserOptions: {
+        projectService: false,
+        project: ["./src/components/*/tsconfig.tests.json"],
+      },
+    },
+  },
 ];

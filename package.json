@@ -18,7 +18,8 @@
     "lint": "eslint . && pyright",
     "format:check": "prettier --check .",
     "format": "prettier --write .",
-    "test": "node --test architecture/tests/*.test.mjs",
+    "test": "npm run test:components && node --test tests/composition/*.test.mjs architecture/tests/*.test.mjs",
+    "test:components": "tsc --build src/components/attention-inbox/tsconfig.tests.json && node --test src/components/attention-inbox/tests/dist/*.test.js",
     "check:architecture": "eslint src && node architecture/graph-check.mjs",
     "start": "node --experimental-ffi dist/main.js",
     "test:lsp": "node .devcontainer/lsp-smoke.mjs",
@@ -26,7 +27,9 @@
     "verify": "npm run build && npm run typecheck && npm run lint && npm run format:check && npm test && npm run check:architecture && npm run test:lsp && npm run check:licenses"
   },
   "dependencies": {
-    "@opentui/core": "0.8.3"
+    "@honeyforge/attention-inbox": "0.1.0",
+    "@opentui/core": "0.8.3",
+    "string-width": "7.2.0"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

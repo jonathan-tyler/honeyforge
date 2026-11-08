@@ -183,7 +183,8 @@ const boundaries = ESLintUtils.RuleCreator(
         if (
           type.symbol?.declarations?.every(
             (declaration) =>
-              !within(declaration.getSourceFile().fileName, workspace.root),
+              !within(declaration.getSourceFile().fileName, workspace.root) ||
+              program.isSourceFileDefaultLibrary(declaration.getSourceFile()),
           )
         ) {
           return false;

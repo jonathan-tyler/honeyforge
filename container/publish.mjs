@@ -10,6 +10,19 @@ await rm(destination, { recursive: true, force: true });
 await mkdir(`${destination}/home`, { recursive: true });
 await cp("package.json", `${destination}/package.json`);
 await cp("package-lock.json", `${destination}/package-lock.json`);
+const components = await readdir("src/components", { withFileTypes: true });
+
+for (const component of components.filter((entry) => entry.isDirectory())) {
+  const folder = `src/components/${component.name}`;
+
+  await mkdir(`${destination}/${folder}`, { recursive: true });
+  await cp(`${folder}/package.json`, `${destination}/${folder}/package.json`);
+  await cp(`${folder}/dist`, `${destination}/${folder}/dist`, {
+    recursive: true,
+    filter: (source) => !source.endsWith(".tsbuildinfo"),
+  });
+}
+
 execFileSync("npm", ["ci", "--omit=dev", "--include=optional"], {
   cwd: destination,
   stdio: "inherit",

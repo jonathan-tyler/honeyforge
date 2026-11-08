@@ -21,7 +21,11 @@ RUN npm ci && npm run verify && node container/publish.mjs && npm cache clean --
 # Source: Project Hummingbird hi/nodejs:26.13.0, stream 26, default, linux/amd64.
 FROM registry.access.redhat.com/hi/nodejs@sha256:08f267c4467acb4a9727748021c2bcd0952840b4582e089c2a339633b6d02be1 AS runtime
 ENV HOME=/app/home
+ENV NODE_ICU_DATA=/usr/share/node-26/icudata
 WORKDIR /app
 COPY --from=build --chown=65532:65532 /workspace/output/runtime/ /app/
+# Grapheme segmentation requires the matching full ICU data, absent from the default base.
+COPY --from=build /usr/share/node-26/icudata/ /usr/share/node-26/icudata/
+COPY --from=build /usr/share/licenses/nodejs26-full-i18n/ /usr/share/licenses/nodejs26-full-i18n/
 USER 65532:65532
 ENTRYPOINT ["node", "--experimental-ffi", "/app/dist/main.js"]

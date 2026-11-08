@@ -1,9 +1,32 @@
 # Ownership and enforcement
 
-The foundation has terminal presentation, explicit composition, and startup under
-`src/`; it has no business component yet. Do not add empty production capabilities
-merely to populate a layout. `src/components/*` is the workspace boundary for
-future cohesive capabilities; `architecture/` owns enforcement, not product policy.
+Terminal presentation, explicit composition, and startup live under `src/`.
+`src/components/*` owns cohesive capabilities; `architecture/` owns enforcement,
+not product policy. Do not add empty capabilities merely to populate a layout.
+
+## Attention inbox
+
+`@honeyforge/attention-inbox` owns item observations and receipt ordering. Its
+ordinary surface exposes `AttentionInboxComponent`, item observations, and the
+observation capability: subscribing synchronously supplies the initial immutable
+snapshot, then replacement snapshots; the returned function unsubscribes.
+Dispose the component after its consumers stop. Ordering is numeric receipt
+ascending, then ordinal item identity, independent of labels and delivery order.
+
+The operation-colocated source abstraction in local `core/` supplies observations;
+local `infrastructure/` implements the synthetic initial, empty, and live sources.
+`src/composition.ts` explicitly selects the restricted fake factory and parses
+preview controls. Those controls are construction inputs, not item operations or
+a provider schema. Each construction is fresh and disposal cancels pending arrivals.
+To replace the fake, implement the core-owned source and select it through a
+component-owned factory; do not expose provider types through the ordinary surface.
+
+`src/terminal/` drives that ordinary surface. It owns selection identity, reading
+position, Unicode display-width framing, responsive layout, and native renderer
+lifecycle, not business ordering or synthetic fixtures. Component-owned tests
+exercise observations; host-owned composition tests exercise selection of scenarios.
+The runtime publisher retains each workspace manifest and compiled output, preserving
+npm links without shipping component tests, source, or compilation metadata.
 
 ## Component shape
 

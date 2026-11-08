@@ -1,10 +1,13 @@
 import { readFile, writeFile } from "node:fs/promises";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { format } from "prettier";
 
 const lock = JSON.parse(await readFile("package-lock.json", "utf8"));
 const packages = Object.entries(lock.packages)
-  .filter(([location]) => location !== "")
+  .filter(
+    ([location, item]) => location.startsWith("node_modules/") && !item.link,
+  )
   .map(([location, item]) => ({
     name: item.name ?? location.split("node_modules/").at(-1),
     version: item.version,
@@ -52,6 +55,24 @@ if (process.argv.includes("--check")) {
     digest,
     "Runtime-base license inventory identifies a different digest",
   );
+  const additions = JSON.parse(
+    await readFile("licensing/runtime-additions.json", "utf8"),
+  );
+
+  assert.ok(
+    containerfile.includes(`FROM ${additions.sourceImage} AS build-base`),
+    "ICU data provenance must match the pinned builder",
+  );
+
+  for (const file of additions.files) {
+    assert.equal(
+      createHash("sha256")
+        .update(await readFile(file.path))
+        .digest("hex"),
+      file.sha256,
+      "Runtime ICU data differs from its inventory",
+    );
+  }
 } else {
   await writeFile("licensing/dependencies.json", content);
 }

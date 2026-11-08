@@ -38,7 +38,7 @@ async function workspace(t) {
   return root;
 }
 
-async function lint(root, filename) {
+async function lint(root, filename, project = "./tsconfig.lint.json") {
   const eslint = new ESLint({
     cwd: root,
     overrideConfigFile: true,
@@ -48,7 +48,7 @@ async function lint(root, filename) {
         languageOptions: {
           parser: tseslint.parser,
           parserOptions: {
-            project: "./tsconfig.lint.json",
+            project,
             tsconfigRootDir: root,
           },
         },
@@ -122,7 +122,7 @@ test("core cannot import concrete infrastructure even through an alias", async (
   );
 });
 
-for (const name of ["barrel", "inferred", "nested"]) {
+for (const name of ["barrel", "inferred", "nested", "array-exposure"]) {
   test(`public surface rejects ${name} implementation exposure`, async (t) => {
     const root = await workspace(t);
     await writeFile(
@@ -137,6 +137,27 @@ for (const name of ["barrel", "inferred", "nested"]) {
     );
   });
 }
+
+test("public readonly observations terminate with workspace-installed library types", async (t) => {
+  const root = await workspace(t);
+
+  await writeFile(
+    path.join(root, "src/components/sample/sample-component.ts"),
+    await readFile("architecture/tests/fixtures/cases/observations.ts"),
+  );
+  assert.deepEqual(
+    await lint(root, "src/components/sample/sample-component.ts"),
+    [],
+  );
+  assert.deepEqual(
+    await lint(
+      path.resolve("."),
+      "src/components/attention-inbox/attention-inbox-component.ts",
+      "./src/components/attention-inbox/tsconfig.json",
+    ),
+    [],
+  );
+});
 
 test("manifest authority rejects undeclared package edges and cycles", async (t) => {
   const root = await workspace(t);
