@@ -1,0 +1,155 @@
+import assert from "node:assert/strict";
+import {
+  cp,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import path from "node:path";
+import test from "node:test";
+import { ESLint } from "eslint";
+import tseslint from "typescript-eslint";
+import plugin from "../eslint-plugin.mjs";
+import { checkGraph } from "../graph-check.mjs";
+
+const fixture = path.resolve("architecture/tests/fixtures/workspace");
+
+async function workspace(t) {
+  await mkdir("tests/output", { recursive: true });
+  const root = await mkdtemp(path.resolve("tests/output/boundaries-"));
+
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await cp(fixture, root, { recursive: true });
+  await mkdir(path.join(root, "node_modules/@honeyforge"), { recursive: true });
+  await symlink(
+    path.join(root, "src/components/sample"),
+    path.join(root, "node_modules/@honeyforge/sample"),
+  );
+  execFileSync(process.execPath, [
+    path.resolve("node_modules/typescript/bin/tsc"),
+    "--build",
+    path.join(root, "src/components/sample/tsconfig.json"),
+  ]);
+
+  return root;
+}
+
+async function lint(root, filename) {
+  const eslint = new ESLint({
+    cwd: root,
+    overrideConfigFile: true,
+    overrideConfig: [
+      {
+        files: ["**/*.ts"],
+        languageOptions: {
+          parser: tseslint.parser,
+          parserOptions: {
+            project: "./tsconfig.lint.json",
+            tsconfigRootDir: root,
+          },
+        },
+        plugins: { ownership: plugin },
+        rules: { "ownership/boundaries": ["error", { root }] },
+      },
+    ],
+  });
+
+  return (await eslint.lintFiles([filename])).flatMap(
+    (result) => result.messages,
+  );
+}
+
+test("public imports and composition satisfy both architecture authorities", async (t) => {
+  const root = await workspace(t);
+
+  assert.deepEqual(await lint(root, "src/composition.ts"), []);
+  assert.deepEqual(await lint(root, "src/terminal/valid.ts"), []);
+  assert.deepEqual(
+    await lint(root, "src/components/sample/sample-component.ts"),
+    [],
+  );
+  assert.deepEqual(
+    await lint(root, "src/components/sample/sample-component-factories.ts"),
+    [],
+  );
+  assert.deepEqual(checkGraph(root), []);
+});
+
+for (const name of [
+  "deep",
+  "relative",
+  "alias-type",
+  "factory",
+  "dynamic",
+  "reexport",
+  "import-type",
+  "require",
+  "unresolved",
+  "computed",
+]) {
+  test(`resolved import policy rejects ${name} bypass`, async (t) => {
+    const root = await workspace(t);
+    const source = await readFile(
+      `architecture/tests/fixtures/cases/${name}.ts`,
+      "utf8",
+    );
+
+    await writeFile(path.join(root, "src/terminal/invalid.ts"), source);
+    const messages = await lint(root, "src/terminal/invalid.ts");
+
+    assert.ok(
+      messages.some((message) => message.ruleId === "ownership/boundaries"),
+      JSON.stringify(messages),
+    );
+  });
+}
+
+test("core cannot import concrete infrastructure even through an alias", async (t) => {
+  const root = await workspace(t);
+  await writeFile(
+    path.join(root, "src/components/sample/core/invalid.ts"),
+    await readFile("architecture/tests/fixtures/cases/alias-type.ts"),
+  );
+
+  assert.ok(
+    (await lint(root, "src/components/sample/core/invalid.ts")).some(
+      (message) => message.messageId === "direction",
+    ),
+  );
+});
+
+for (const name of ["barrel", "inferred", "nested"]) {
+  test(`public surface rejects ${name} implementation exposure`, async (t) => {
+    const root = await workspace(t);
+    await writeFile(
+      path.join(root, "src/components/sample/sample-component.ts"),
+      await readFile(`architecture/tests/fixtures/cases/${name}.ts`),
+    );
+
+    assert.ok(
+      (await lint(root, "src/components/sample/sample-component.ts")).some(
+        (message) => message.messageId === "surface",
+      ),
+    );
+  });
+}
+
+test("manifest authority rejects undeclared package edges and cycles", async (t) => {
+  const root = await workspace(t);
+  const manifestPath = path.join(root, "src/components/sample/package.json");
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  manifest.dependencies = { "@honeyforge/absent": "0.0.0" };
+
+  await writeFile(manifestPath, JSON.stringify(manifest));
+  assert.ok(
+    checkGraph(root).some((message) => message.includes("unknown workspace")),
+  );
+
+  manifest.dependencies = { "@honeyforge/sample": "0.0.0" };
+  await writeFile(manifestPath, JSON.stringify(manifest));
+  assert.ok(checkGraph(root).some((message) => message.includes("cycle")));
+});

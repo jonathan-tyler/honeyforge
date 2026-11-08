@@ -1,0 +1,43 @@
+{
+  "name": "honeyforge",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=26.4.0 <27",
+    "npm": "11.20.0"
+  },
+  "packageManager": "npm@11.20.0",
+  "workspaces": [
+    "src/components/*"
+  ],
+  "scripts": {
+    "build": "tsc --build && npm run check:architecture",
+    "typecheck": "tsc --build --force",
+    "lint": "eslint . && pyright",
+    "format:check": "prettier --check .",
+    "format": "prettier --write .",
+    "test": "node --test architecture/tests/*.test.mjs",
+    "check:architecture": "eslint src && node architecture/graph-check.mjs",
+    "start": "node --experimental-ffi dist/main.js",
+    "test:lsp": "node .devcontainer/lsp-smoke.mjs",
+    "check:licenses": "node licensing/inventory.mjs --check",
+    "verify": "npm run build && npm run typecheck && npm run lint && npm run format:check && npm test && npm run check:architecture && npm run test:lsp && npm run check:licenses"
+  },
+  "dependencies": {
+    "@opentui/core": "0.8.3"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "26.6.6",
+    "@typescript-eslint/utils": "8.72.1",
+    "@xterm/headless": "6.0.0",
+    "eslint": "10.14.0",
+    "prettier": "3.9.10",
+    "pyright": "1.1.414",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.72.1",
+    "typescript-language-server": "6.0.3"
+  }
+}

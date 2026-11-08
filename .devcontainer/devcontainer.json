@@ -1,0 +1,15 @@
+{
+  "name": "honeyforge",
+  "build": {
+    "dockerfile": "../Containerfile",
+    "context": "..",
+    "target": "development"
+  },
+  "workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}",
+  "workspaceMount": "source=${localWorkspaceFolder},target=/workspaces/${localWorkspaceFolderBasename},type=bind",
+  "remoteUser": "nonroot",
+  "containerUser": "nonroot",
+  "updateRemoteUserUID": true,
+  "runArgs": ["--userns=keep-id", "--security-opt=no-new-privileges"],
+  "postCreateCommand": "bash .devcontainer/post-create.sh"
+}

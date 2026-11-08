@@ -1,0 +1,1546 @@
+{
+  "publisher": "Project Hummingbird / Red Hat",
+  "sourceTag": "26.13.0",
+  "digest": "sha256:08f267c4467acb4a9727748021c2bcd0952840b4582e089c2a339633b6d02be1",
+  "platform": "linux/amd64",
+  "origin": "https://api-hummingbird.hummingbird-project.io/v1/images/nodejs/sbom/26.13.0",
+  "materialModifications": "None by honeyforge; original base layers and included notices are retained.",
+  "packages": [
+    {
+      "name": "@gar/promise-retry",
+      "version": "1.0.3",
+      "type": "npm",
+      "license": "MIT",
+      "purl": "pkg:npm/%40gar/promise-retry@1.0.3",
+      "sourceRpm": ""
+    },
+    {
+      "name": "@isaacs/fs-minipass",
+      "version": "4.0.1",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/%40isaacs/fs-minipass@4.0.1",
+      "sourceRpm": ""
+    },
+    {
+      "name": "@isaacs/string-locale-compare",
+      "version": "1.1.0",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/%40isaacs/string-locale-compare@1.1.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "@npmcli/agent",
+      "version": "4.0.2",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/%40npmcli/agent@4.0.2",
+      "sourceRpm": ""
+    },
+    {
+      "name": "@npmcli/arborist",
+      "version": "9.9.2",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/%40npmcli/arborist@9.9.2",
+      "sourceRpm": ""
+    },
+    {
+      "name": "@npmcli/config",
+      "version": "10.13.0",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/%40npmcli/config@10.13.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "@npmcli/fs",
+      "version": "5.0.0",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/%40npmcli/fs@5.0.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "@npmcli/git",
+      "version": "7.0.2",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/%40npmcli/git@7.0.2",
+      "sourceRpm": ""
+    },
+    {
+      "name": "@npmcli/installed-package-contents",
+      "version": "4.0.0",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/%40npmcli/installed-package-contents@4.0.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "@npmcli/map-workspaces",
+      "version": "5.0.3",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/%40npmcli/map-workspaces@5.0.3",
+      "sourceRpm": ""
+    },
+    {
+      "name": "@npmcli/metavuln-calculator",
+      "version": "9.0.3",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/%40npmcli/metavuln-calculator@9.0.3",
+      "sourceRpm": ""
+    },
+    {
+      "name": "@npmcli/name-from-folder",
+      "version": "4.0.0",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/%40npmcli/name-from-folder@4.0.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "@npmcli/node-gyp",
+      "version": "5.0.0",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/%40npmcli/node-gyp@5.0.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "@npmcli/package-json",
+      "version": "7.0.5",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/%40npmcli/package-json@7.0.5",
+      "sourceRpm": ""
+    },
+    {
+      "name": "@npmcli/promise-spawn",
+      "version": "9.0.1",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/%40npmcli/promise-spawn@9.0.1",
+      "sourceRpm": ""
+    },
+    {
+      "name": "@npmcli/query",
+      "version": "5.0.0",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/%40npmcli/query@5.0.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "@npmcli/redact",
+      "version": "4.0.0",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/%40npmcli/redact@4.0.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "@npmcli/run-script",
+      "version": "10.0.4",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/%40npmcli/run-script@10.0.4",
+      "sourceRpm": ""
+    },
+    {
+      "name": "@sigstore/bundle",
+      "version": "4.0.0",
+      "type": "npm",
+      "license": "Apache-2.0",
+      "purl": "pkg:npm/%40sigstore/bundle@4.0.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "@sigstore/core",
+      "version": "3.2.1",
+      "type": "npm",
+      "license": "Apache-2.0",
+      "purl": "pkg:npm/%40sigstore/core@3.2.1",
+      "sourceRpm": ""
+    },
+    {
+      "name": "@sigstore/protobuf-specs",
+      "version": "0.5.1",
+      "type": "npm",
+      "license": "Apache-2.0",
+      "purl": "pkg:npm/%40sigstore/protobuf-specs@0.5.1",
+      "sourceRpm": ""
+    },
+    {
+      "name": "@sigstore/sign",
+      "version": "4.1.1",
+      "type": "npm",
+      "license": "Apache-2.0",
+      "purl": "pkg:npm/%40sigstore/sign@4.1.1",
+      "sourceRpm": ""
+    },
+    {
+      "name": "@sigstore/tuf",
+      "version": "4.0.2",
+      "type": "npm",
+      "license": "Apache-2.0",
+      "purl": "pkg:npm/%40sigstore/tuf@4.0.2",
+      "sourceRpm": ""
+    },
+    {
+      "name": "@sigstore/verify",
+      "version": "3.1.1",
+      "type": "npm",
+      "license": "Apache-2.0",
+      "purl": "pkg:npm/%40sigstore/verify@3.1.1",
+      "sourceRpm": ""
+    },
+    {
+      "name": "@tufjs/canonical-json",
+      "version": "2.0.0",
+      "type": "npm",
+      "license": "MIT",
+      "purl": "pkg:npm/%40tufjs/canonical-json@2.0.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "@tufjs/models",
+      "version": "4.1.0",
+      "type": "npm",
+      "license": "MIT",
+      "purl": "pkg:npm/%40tufjs/models@4.1.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "abbrev",
+      "version": "4.0.0",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/abbrev@4.0.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "agent-base",
+      "version": "7.1.4",
+      "type": "npm",
+      "license": "MIT",
+      "purl": "pkg:npm/agent-base@7.1.4",
+      "sourceRpm": ""
+    },
+    {
+      "name": "aproba",
+      "version": "2.1.0",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/aproba@2.1.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "archy",
+      "version": "1.0.0",
+      "type": "npm",
+      "license": "MIT",
+      "purl": "pkg:npm/archy@1.0.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "balanced-match",
+      "version": "4.0.4",
+      "type": "npm",
+      "license": "MIT",
+      "purl": "pkg:npm/balanced-match@4.0.4",
+      "sourceRpm": ""
+    },
+    {
+      "name": "bin-links",
+      "version": "6.0.2",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/bin-links@6.0.2",
+      "sourceRpm": ""
+    },
+    {
+      "name": "binary-extensions",
+      "version": "3.1.0",
+      "type": "npm",
+      "license": "MIT",
+      "purl": "pkg:npm/binary-extensions@3.1.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "brace-expansion",
+      "version": "5.0.9",
+      "type": "npm",
+      "license": "MIT",
+      "purl": "pkg:npm/brace-expansion@5.0.9",
+      "sourceRpm": ""
+    },
+    {
+      "name": "cacache",
+      "version": "20.0.4",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/cacache@20.0.4",
+      "sourceRpm": ""
+    },
+    {
+      "name": "chalk",
+      "version": "5.6.2",
+      "type": "npm",
+      "license": "MIT",
+      "purl": "pkg:npm/chalk@5.6.2",
+      "sourceRpm": ""
+    },
+    {
+      "name": "chownr",
+      "version": "3.0.0",
+      "type": "npm",
+      "license": "BlueOak-1.0.0",
+      "purl": "pkg:npm/chownr@3.0.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "ci-info",
+      "version": "4.4.0",
+      "type": "npm",
+      "license": "MIT",
+      "purl": "pkg:npm/ci-info@4.4.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "cidr-regex",
+      "version": "5.0.5",
+      "type": "npm",
+      "license": "BSD-2-Clause",
+      "purl": "pkg:npm/cidr-regex@5.0.5",
+      "sourceRpm": ""
+    },
+    {
+      "name": "cmd-shim",
+      "version": "8.0.0",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/cmd-shim@8.0.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "common-ancestor-path",
+      "version": "2.0.0",
+      "type": "npm",
+      "license": "BlueOak-1.0.0",
+      "purl": "pkg:npm/common-ancestor-path@2.0.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "cssesc",
+      "version": "3.0.0",
+      "type": "npm",
+      "license": "MIT",
+      "purl": "pkg:npm/cssesc@3.0.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "debug",
+      "version": "4.4.3",
+      "type": "npm",
+      "license": "MIT",
+      "purl": "pkg:npm/debug@4.4.3",
+      "sourceRpm": ""
+    },
+    {
+      "name": "diff",
+      "version": "8.0.4",
+      "type": "npm",
+      "license": "BSD-3-Clause",
+      "purl": "pkg:npm/diff@8.0.4",
+      "sourceRpm": ""
+    },
+    {
+      "name": "env-paths",
+      "version": "2.2.1",
+      "type": "npm",
+      "license": "MIT",
+      "purl": "pkg:npm/env-paths@2.2.1",
+      "sourceRpm": ""
+    },
+    {
+      "name": "exponential-backoff",
+      "version": "3.1.3",
+      "type": "npm",
+      "license": "Apache-2.0",
+      "purl": "pkg:npm/exponential-backoff@3.1.3",
+      "sourceRpm": ""
+    },
+    {
+      "name": "fastest-levenshtein",
+      "version": "1.0.16",
+      "type": "npm",
+      "license": "MIT",
+      "purl": "pkg:npm/fastest-levenshtein@1.0.16",
+      "sourceRpm": ""
+    },
+    {
+      "name": "fdir",
+      "version": "6.5.0",
+      "type": "npm",
+      "license": "MIT",
+      "purl": "pkg:npm/fdir@6.5.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "fs-minipass",
+      "version": "3.0.3",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/fs-minipass@3.0.3",
+      "sourceRpm": ""
+    },
+    {
+      "name": "glob",
+      "version": "13.0.6",
+      "type": "npm",
+      "license": "BlueOak-1.0.0",
+      "purl": "pkg:npm/glob@13.0.6",
+      "sourceRpm": ""
+    },
+    {
+      "name": "graceful-fs",
+      "version": "4.2.11",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/graceful-fs@4.2.11",
+      "sourceRpm": ""
+    },
+    {
+      "name": "hosted-git-info",
+      "version": "9.0.3",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/hosted-git-info@9.0.3",
+      "sourceRpm": ""
+    },
+    {
+      "name": "http-cache-semantics",
+      "version": "4.2.0",
+      "type": "npm",
+      "license": "BSD-2-Clause",
+      "purl": "pkg:npm/http-cache-semantics@4.2.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "http-proxy-agent",
+      "version": "7.0.2",
+      "type": "npm",
+      "license": "MIT",
+      "purl": "pkg:npm/http-proxy-agent@7.0.2",
+      "sourceRpm": ""
+    },
+    {
+      "name": "https-proxy-agent",
+      "version": "7.0.6",
+      "type": "npm",
+      "license": "MIT",
+      "purl": "pkg:npm/https-proxy-agent@7.0.6",
+      "sourceRpm": ""
+    },
+    {
+      "name": "iconv-lite",
+      "version": "0.7.2",
+      "type": "npm",
+      "license": "MIT",
+      "purl": "pkg:npm/iconv-lite@0.7.2",
+      "sourceRpm": ""
+    },
+    {
+      "name": "ignore-walk",
+      "version": "8.0.0",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/ignore-walk@8.0.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "ini",
+      "version": "6.0.0",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/ini@6.0.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "init-package-json",
+      "version": "8.2.5",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/init-package-json@8.2.5",
+      "sourceRpm": ""
+    },
+    {
+      "name": "ip-address",
+      "version": "10.5.0",
+      "type": "npm",
+      "license": "MIT",
+      "purl": "pkg:npm/ip-address@10.5.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "is-cidr",
+      "version": "6.0.4",
+      "type": "npm",
+      "license": "BSD-2-Clause",
+      "purl": "pkg:npm/is-cidr@6.0.4",
+      "sourceRpm": ""
+    },
+    {
+      "name": "isexe",
+      "version": "4.0.0",
+      "type": "npm",
+      "license": "BlueOak-1.0.0",
+      "purl": "pkg:npm/isexe@4.0.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "json-parse-even-better-errors",
+      "version": "5.0.0",
+      "type": "npm",
+      "license": "MIT",
+      "purl": "pkg:npm/json-parse-even-better-errors@5.0.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "json-stringify-nice",
+      "version": "1.1.4",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/json-stringify-nice@1.1.4",
+      "sourceRpm": ""
+    },
+    {
+      "name": "jsonparse",
+      "version": "1.3.1",
+      "type": "npm",
+      "license": "MIT",
+      "purl": "pkg:npm/jsonparse@1.3.1",
+      "sourceRpm": ""
+    },
+    {
+      "name": "just-diff",
+      "version": "6.0.2",
+      "type": "npm",
+      "license": "MIT",
+      "purl": "pkg:npm/just-diff@6.0.2",
+      "sourceRpm": ""
+    },
+    {
+      "name": "just-diff-apply",
+      "version": "5.5.0",
+      "type": "npm",
+      "license": "MIT",
+      "purl": "pkg:npm/just-diff-apply@5.5.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "libnpmaccess",
+      "version": "10.0.3",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/libnpmaccess@10.0.3",
+      "sourceRpm": ""
+    },
+    {
+      "name": "libnpmdiff",
+      "version": "8.1.13",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/libnpmdiff@8.1.13",
+      "sourceRpm": ""
+    },
+    {
+      "name": "libnpmexec",
+      "version": "10.3.3",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/libnpmexec@10.3.3",
+      "sourceRpm": ""
+    },
+    {
+      "name": "libnpmfund",
+      "version": "7.0.27",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/libnpmfund@7.0.27",
+      "sourceRpm": ""
+    },
+    {
+      "name": "libnpmorg",
+      "version": "8.0.1",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/libnpmorg@8.0.1",
+      "sourceRpm": ""
+    },
+    {
+      "name": "libnpmpack",
+      "version": "9.1.14",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/libnpmpack@9.1.14",
+      "sourceRpm": ""
+    },
+    {
+      "name": "libnpmpublish",
+      "version": "11.2.1",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/libnpmpublish@11.2.1",
+      "sourceRpm": ""
+    },
+    {
+      "name": "libnpmsearch",
+      "version": "9.0.1",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/libnpmsearch@9.0.1",
+      "sourceRpm": ""
+    },
+    {
+      "name": "libnpmteam",
+      "version": "8.0.2",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/libnpmteam@8.0.2",
+      "sourceRpm": ""
+    },
+    {
+      "name": "libnpmversion",
+      "version": "8.0.4",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/libnpmversion@8.0.4",
+      "sourceRpm": ""
+    },
+    {
+      "name": "lru-cache",
+      "version": "11.5.1",
+      "type": "npm",
+      "license": "BlueOak-1.0.0",
+      "purl": "pkg:npm/lru-cache@11.5.1",
+      "sourceRpm": ""
+    },
+    {
+      "name": "make-fetch-happen",
+      "version": "15.0.6",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/make-fetch-happen@15.0.6",
+      "sourceRpm": ""
+    },
+    {
+      "name": "minimatch",
+      "version": "10.2.5",
+      "type": "npm",
+      "license": "BlueOak-1.0.0",
+      "purl": "pkg:npm/minimatch@10.2.5",
+      "sourceRpm": ""
+    },
+    {
+      "name": "minipass",
+      "version": "3.3.6",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/minipass@3.3.6",
+      "sourceRpm": ""
+    },
+    {
+      "name": "minipass",
+      "version": "7.1.3",
+      "type": "npm",
+      "license": "BlueOak-1.0.0",
+      "purl": "pkg:npm/minipass@7.1.3",
+      "sourceRpm": ""
+    },
+    {
+      "name": "minipass-collect",
+      "version": "2.0.1",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/minipass-collect@2.0.1",
+      "sourceRpm": ""
+    },
+    {
+      "name": "minipass-fetch",
+      "version": "5.0.2",
+      "type": "npm",
+      "license": "MIT",
+      "purl": "pkg:npm/minipass-fetch@5.0.2",
+      "sourceRpm": ""
+    },
+    {
+      "name": "minipass-flush",
+      "version": "1.0.6",
+      "type": "npm",
+      "license": "BlueOak-1.0.0",
+      "purl": "pkg:npm/minipass-flush@1.0.6",
+      "sourceRpm": ""
+    },
+    {
+      "name": "minipass-pipeline",
+      "version": "1.2.4",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/minipass-pipeline@1.2.4",
+      "sourceRpm": ""
+    },
+    {
+      "name": "minipass-sized",
+      "version": "2.0.0",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/minipass-sized@2.0.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "minizlib",
+      "version": "3.1.0",
+      "type": "npm",
+      "license": "MIT",
+      "purl": "pkg:npm/minizlib@3.1.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "ms",
+      "version": "2.1.3",
+      "type": "npm",
+      "license": "MIT",
+      "purl": "pkg:npm/ms@2.1.3",
+      "sourceRpm": ""
+    },
+    {
+      "name": "mute-stream",
+      "version": "3.0.0",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/mute-stream@3.0.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "negotiator",
+      "version": "1.0.0",
+      "type": "npm",
+      "license": "MIT",
+      "purl": "pkg:npm/negotiator@1.0.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "node-gyp",
+      "version": "12.4.0",
+      "type": "npm",
+      "license": "MIT",
+      "purl": "pkg:npm/node-gyp@12.4.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "nopt",
+      "version": "9.0.0",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/nopt@9.0.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "npm",
+      "version": "11.20.0",
+      "type": "npm",
+      "license": "Artistic-2.0",
+      "purl": "pkg:npm/npm@11.20.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "npm-audit-report",
+      "version": "7.0.0",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/npm-audit-report@7.0.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "npm-bundled",
+      "version": "5.0.0",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/npm-bundled@5.0.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "npm-install-checks",
+      "version": "8.0.0",
+      "type": "npm",
+      "license": "BSD-2-Clause",
+      "purl": "pkg:npm/npm-install-checks@8.0.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "npm-normalize-package-bin",
+      "version": "5.0.0",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/npm-normalize-package-bin@5.0.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "npm-package-arg",
+      "version": "13.0.2",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/npm-package-arg@13.0.2",
+      "sourceRpm": ""
+    },
+    {
+      "name": "npm-packlist",
+      "version": "10.0.4",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/npm-packlist@10.0.4",
+      "sourceRpm": ""
+    },
+    {
+      "name": "npm-pick-manifest",
+      "version": "11.0.3",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/npm-pick-manifest@11.0.3",
+      "sourceRpm": ""
+    },
+    {
+      "name": "npm-profile",
+      "version": "12.0.2",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/npm-profile@12.0.2",
+      "sourceRpm": ""
+    },
+    {
+      "name": "npm-registry-fetch",
+      "version": "19.1.1",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/npm-registry-fetch@19.1.1",
+      "sourceRpm": ""
+    },
+    {
+      "name": "npm-user-validate",
+      "version": "4.0.0",
+      "type": "npm",
+      "license": "BSD-2-Clause",
+      "purl": "pkg:npm/npm-user-validate@4.0.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "p-map",
+      "version": "7.0.4",
+      "type": "npm",
+      "license": "MIT",
+      "purl": "pkg:npm/p-map@7.0.4",
+      "sourceRpm": ""
+    },
+    {
+      "name": "pacote",
+      "version": "21.5.1",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/pacote@21.5.1",
+      "sourceRpm": ""
+    },
+    {
+      "name": "parse-conflict-json",
+      "version": "5.0.1",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/parse-conflict-json@5.0.1",
+      "sourceRpm": ""
+    },
+    {
+      "name": "path-scurry",
+      "version": "2.0.2",
+      "type": "npm",
+      "license": "BlueOak-1.0.0",
+      "purl": "pkg:npm/path-scurry@2.0.2",
+      "sourceRpm": ""
+    },
+    {
+      "name": "picomatch",
+      "version": "4.0.4",
+      "type": "npm",
+      "license": "MIT",
+      "purl": "pkg:npm/picomatch@4.0.4",
+      "sourceRpm": ""
+    },
+    {
+      "name": "postcss-selector-parser",
+      "version": "7.1.4",
+      "type": "npm",
+      "license": "MIT",
+      "purl": "pkg:npm/postcss-selector-parser@7.1.4",
+      "sourceRpm": ""
+    },
+    {
+      "name": "proc-log",
+      "version": "6.1.0",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/proc-log@6.1.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "proggy",
+      "version": "4.0.0",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/proggy@4.0.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "promise-all-reject-late",
+      "version": "1.0.1",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/promise-all-reject-late@1.0.1",
+      "sourceRpm": ""
+    },
+    {
+      "name": "promise-call-limit",
+      "version": "3.0.2",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/promise-call-limit@3.0.2",
+      "sourceRpm": ""
+    },
+    {
+      "name": "promzard",
+      "version": "3.0.1",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/promzard@3.0.1",
+      "sourceRpm": ""
+    },
+    {
+      "name": "qrcode-terminal",
+      "version": "0.12.0",
+      "type": "npm",
+      "license": "Apache-2.0",
+      "purl": "pkg:npm/qrcode-terminal@0.12.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "read",
+      "version": "5.0.1",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/read@5.0.1",
+      "sourceRpm": ""
+    },
+    {
+      "name": "read-cmd-shim",
+      "version": "6.0.0",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/read-cmd-shim@6.0.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "safer-buffer",
+      "version": "2.1.2",
+      "type": "npm",
+      "license": "MIT",
+      "purl": "pkg:npm/safer-buffer@2.1.2",
+      "sourceRpm": ""
+    },
+    {
+      "name": "semver",
+      "version": "7.8.5",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/semver@7.8.5",
+      "sourceRpm": ""
+    },
+    {
+      "name": "signal-exit",
+      "version": "4.1.0",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/signal-exit@4.1.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "sigstore",
+      "version": "4.1.1",
+      "type": "npm",
+      "license": "Apache-2.0",
+      "purl": "pkg:npm/sigstore@4.1.1",
+      "sourceRpm": ""
+    },
+    {
+      "name": "smart-buffer",
+      "version": "4.2.0",
+      "type": "npm",
+      "license": "MIT",
+      "purl": "pkg:npm/smart-buffer@4.2.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "socks",
+      "version": "2.8.9",
+      "type": "npm",
+      "license": "MIT",
+      "purl": "pkg:npm/socks@2.8.9",
+      "sourceRpm": ""
+    },
+    {
+      "name": "socks-proxy-agent",
+      "version": "8.0.5",
+      "type": "npm",
+      "license": "MIT",
+      "purl": "pkg:npm/socks-proxy-agent@8.0.5",
+      "sourceRpm": ""
+    },
+    {
+      "name": "spdx-exceptions",
+      "version": "2.5.0",
+      "type": "npm",
+      "license": "CC-BY-3.0",
+      "purl": "pkg:npm/spdx-exceptions@2.5.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "spdx-expression-parse",
+      "version": "4.0.0",
+      "type": "npm",
+      "license": "MIT",
+      "purl": "pkg:npm/spdx-expression-parse@4.0.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "spdx-license-ids",
+      "version": "3.0.23",
+      "type": "npm",
+      "license": "CC0-1.0",
+      "purl": "pkg:npm/spdx-license-ids@3.0.23",
+      "sourceRpm": ""
+    },
+    {
+      "name": "ssri",
+      "version": "13.0.1",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/ssri@13.0.1",
+      "sourceRpm": ""
+    },
+    {
+      "name": "supports-color",
+      "version": "10.2.2",
+      "type": "npm",
+      "license": "MIT",
+      "purl": "pkg:npm/supports-color@10.2.2",
+      "sourceRpm": ""
+    },
+    {
+      "name": "tar",
+      "version": "7.5.22",
+      "type": "npm",
+      "license": "BlueOak-1.0.0",
+      "purl": "pkg:npm/tar@7.5.22",
+      "sourceRpm": ""
+    },
+    {
+      "name": "text-table",
+      "version": "0.2.0",
+      "type": "npm",
+      "license": "MIT",
+      "purl": "pkg:npm/text-table@0.2.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "tiny-relative-date",
+      "version": "2.0.2",
+      "type": "npm",
+      "license": "MIT",
+      "purl": "pkg:npm/tiny-relative-date@2.0.2",
+      "sourceRpm": ""
+    },
+    {
+      "name": "tinyglobby",
+      "version": "0.2.17",
+      "type": "npm",
+      "license": "MIT",
+      "purl": "pkg:npm/tinyglobby@0.2.17",
+      "sourceRpm": ""
+    },
+    {
+      "name": "treeverse",
+      "version": "3.0.0",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/treeverse@3.0.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "tuf-js",
+      "version": "4.1.0",
+      "type": "npm",
+      "license": "MIT",
+      "purl": "pkg:npm/tuf-js@4.1.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "undici",
+      "version": "6.29.1",
+      "type": "npm",
+      "license": "MIT",
+      "purl": "pkg:npm/undici@6.29.1",
+      "sourceRpm": ""
+    },
+    {
+      "name": "util-deprecate",
+      "version": "1.0.2",
+      "type": "npm",
+      "license": "MIT",
+      "purl": "pkg:npm/util-deprecate@1.0.2",
+      "sourceRpm": ""
+    },
+    {
+      "name": "validate-npm-package-name",
+      "version": "7.0.2",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/validate-npm-package-name@7.0.2",
+      "sourceRpm": ""
+    },
+    {
+      "name": "walk-up-path",
+      "version": "4.0.0",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/walk-up-path@4.0.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "which",
+      "version": "6.0.1",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/which@6.0.1",
+      "sourceRpm": ""
+    },
+    {
+      "name": "write-file-atomic",
+      "version": "7.0.1",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/write-file-atomic@7.0.1",
+      "sourceRpm": ""
+    },
+    {
+      "name": "yallist",
+      "version": "4.0.0",
+      "type": "npm",
+      "license": "ISC",
+      "purl": "pkg:npm/yallist@4.0.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "yallist",
+      "version": "5.0.0",
+      "type": "npm",
+      "license": "BlueOak-1.0.0",
+      "purl": "pkg:npm/yallist@5.0.0",
+      "sourceRpm": ""
+    },
+    {
+      "name": "audit-libs",
+      "version": "4.2.1-2.1.hum1",
+      "type": "rpm",
+      "license": "LGPL-2.0-or-later",
+      "purl": "pkg:rpm/redhat/audit-libs@4.2.1-2.1.hum1?arch=x86_64&distro=hummingbird-20251124&upstream=audit-4.2.1-2.1.hum1.src.rpm",
+      "sourceRpm": "audit-4.2.1-2.1.hum1.src.rpm"
+    },
+    {
+      "name": "bash",
+      "version": "5.3.20-1.hum1",
+      "type": "rpm",
+      "license": "GPL-3.0-or-later",
+      "purl": "pkg:rpm/redhat/bash@5.3.20-1.hum1?arch=x86_64&distro=hummingbird-20251124&upstream=bash-5.3.20-1.hum1.src.rpm",
+      "sourceRpm": "bash-5.3.20-1.hum1.src.rpm"
+    },
+    {
+      "name": "c-ares",
+      "version": "1.34.8-2.1.hum1",
+      "type": "rpm",
+      "license": "MIT",
+      "purl": "pkg:rpm/redhat/c-ares@1.34.8-2.1.hum1?arch=x86_64&distro=hummingbird-20251124&upstream=c-ares-1.34.8-2.1.hum1.src.rpm",
+      "sourceRpm": "c-ares-1.34.8-2.1.hum1.src.rpm"
+    },
+    {
+      "name": "ca-certificates-bundle",
+      "version": "2026.2.92_v9.0.319-2.hum1",
+      "type": "rpm",
+      "license": "MIT AND GPL-2.0-or-later",
+      "purl": "pkg:rpm/redhat/ca-certificates-bundle@2026.2.92_v9.0.319-2.hum1?arch=noarch&distro=hummingbird-20251124&upstream=ca-certificates-2026.2.92_v9.0.319-2.hum1.src.rpm",
+      "sourceRpm": "ca-certificates-2026.2.92_v9.0.319-2.hum1.src.rpm"
+    },
+    {
+      "name": "coreutils-single",
+      "version": "9.12-1.1.hum1",
+      "type": "rpm",
+      "license": "GPL-3.0-or-later AND GFDL-1.3-no-invariants-or-later AND LGPL-2.1-or-later AND LGPL-3.0-or-later",
+      "purl": "pkg:rpm/redhat/coreutils-single@9.12-1.1.hum1?arch=x86_64&distro=hummingbird-20251124&upstream=coreutils-9.12-1.1.hum1.src.rpm",
+      "sourceRpm": "coreutils-9.12-1.1.hum1.src.rpm"
+    },
+    {
+      "name": "crypto-policies",
+      "version": "20260812-1.git359ab16.1.hum1",
+      "type": "rpm",
+      "license": "LGPL-2.1-or-later",
+      "purl": "pkg:rpm/redhat/crypto-policies@20260812-1.git359ab16.1.hum1?arch=noarch&distro=hummingbird-20251124&upstream=crypto-policies-20260812-1.git359ab16.1.hum1.src.rpm",
+      "sourceRpm": "crypto-policies-20260812-1.git359ab16.1.hum1.src.rpm"
+    },
+    {
+      "name": "crypto-policies-config-default",
+      "version": "20260812-1.git359ab16.1.hum1",
+      "type": "rpm",
+      "license": "LGPL-2.1-or-later",
+      "purl": "pkg:rpm/redhat/crypto-policies-config-default@20260812-1.git359ab16.1.hum1?arch=noarch&distro=hummingbird-20251124&upstream=crypto-policies-20260812-1.git359ab16.1.hum1.src.rpm",
+      "sourceRpm": "crypto-policies-20260812-1.git359ab16.1.hum1.src.rpm"
+    },
+    {
+      "name": "filesystem",
+      "version": "3.18-59.1.hum1",
+      "type": "rpm",
+      "license": "LicenseRef-scancode-public-domain",
+      "purl": "pkg:rpm/redhat/filesystem@3.18-59.1.hum1?arch=x86_64&distro=hummingbird-20251124&upstream=filesystem-3.18-59.1.hum1.src.rpm",
+      "sourceRpm": "filesystem-3.18-59.1.hum1.src.rpm"
+    },
+    {
+      "name": "findutils",
+      "version": "1:4.11.0-2.1.hum1",
+      "type": "rpm",
+      "license": "GPL-3.0-or-later",
+      "purl": "pkg:rpm/redhat/findutils@4.11.0-2.1.hum1?arch=x86_64&distro=hummingbird-20251124&epoch=1&upstream=findutils-4.11.0-2.1.hum1.src.rpm",
+      "sourceRpm": "findutils-4.11.0-2.1.hum1.src.rpm"
+    },
+    {
+      "name": "gawk",
+      "version": "5.4.1-1.1.hum1",
+      "type": "rpm",
+      "license": "GPL-3.0-or-later AND GPL-2.0-or-later AND LGPL-2.1-or-later AND BSD-3-Clause",
+      "purl": "pkg:rpm/redhat/gawk@5.4.1-1.1.hum1?arch=x86_64&distro=hummingbird-20251124&upstream=gawk-5.4.1-1.1.hum1.src.rpm",
+      "sourceRpm": "gawk-5.4.1-1.1.hum1.src.rpm"
+    },
+    {
+      "name": "glibc",
+      "version": "2.43-9.2.hum1",
+      "type": "rpm",
+      "license": "LGPL-2.1-or-later AND SunPro AND LGPL-2.1-or-later WITH GCC-exception-2.0 AND BSD-3-Clause AND GPL-2.0-or-later AND LGPL-2.1-or-later WITH GNU-compiler-exception AND GPL-2.0-only AND ISC AND LicenseRef-scancode-public-domain AND HPND AND CMU-Mach AND LGPL-2.0-or-later AND Unicode-3.0 AND GFDL-1.1-or-later AND GPL-1.0-or-later AND FSFUL AND MIT AND Inner-Net-2.0 AND X11 AND GPL-2.0-or-later WITH GCC-exception-2.0 AND GFDL-1.3-only AND GFDL-1.1-only AND GPL-3.0-or-later AND GPL-3.0-or-later WITH Autoconf-exception-generic-3.0 AND GPL-3.0-or-later WITH Texinfo-exception",
+      "purl": "pkg:rpm/redhat/glibc@2.43-9.2.hum1?arch=x86_64&distro=hummingbird-20251124&upstream=glibc-2.43-9.2.hum1.src.rpm",
+      "sourceRpm": "glibc-2.43-9.2.hum1.src.rpm"
+    },
+    {
+      "name": "glibc-common",
+      "version": "2.43-9.2.hum1",
+      "type": "rpm",
+      "license": "LGPL-2.1-or-later AND SunPro AND LGPL-2.1-or-later WITH GCC-exception-2.0 AND BSD-3-Clause AND GPL-2.0-or-later AND LGPL-2.1-or-later WITH GNU-compiler-exception AND GPL-2.0-only AND ISC AND LicenseRef-scancode-public-domain AND HPND AND CMU-Mach AND LGPL-2.0-or-later AND Unicode-3.0 AND GFDL-1.1-or-later AND GPL-1.0-or-later AND FSFUL AND MIT AND Inner-Net-2.0 AND X11 AND GPL-2.0-or-later WITH GCC-exception-2.0 AND GFDL-1.3-only AND GFDL-1.1-only AND GPL-3.0-or-later AND GPL-3.0-or-later WITH Autoconf-exception-generic-3.0 AND GPL-3.0-or-later WITH Texinfo-exception",
+      "purl": "pkg:rpm/redhat/glibc-common@2.43-9.2.hum1?arch=x86_64&distro=hummingbird-20251124&upstream=glibc-2.43-9.2.hum1.src.rpm",
+      "sourceRpm": "glibc-2.43-9.2.hum1.src.rpm"
+    },
+    {
+      "name": "glibc-minimal-langpack",
+      "version": "2.43-9.2.hum1",
+      "type": "rpm",
+      "license": "LGPL-2.1-or-later AND SunPro AND LGPL-2.1-or-later WITH GCC-exception-2.0 AND BSD-3-Clause AND GPL-2.0-or-later AND LGPL-2.1-or-later WITH GNU-compiler-exception AND GPL-2.0-only AND ISC AND LicenseRef-scancode-public-domain AND HPND AND CMU-Mach AND LGPL-2.0-or-later AND Unicode-3.0 AND GFDL-1.1-or-later AND GPL-1.0-or-later AND FSFUL AND MIT AND Inner-Net-2.0 AND X11 AND GPL-2.0-or-later WITH GCC-exception-2.0 AND GFDL-1.3-only AND GFDL-1.1-only AND GPL-3.0-or-later AND GPL-3.0-or-later WITH Autoconf-exception-generic-3.0 AND GPL-3.0-or-later WITH Texinfo-exception",
+      "purl": "pkg:rpm/redhat/glibc-minimal-langpack@2.43-9.2.hum1?arch=x86_64&distro=hummingbird-20251124&upstream=glibc-2.43-9.2.hum1.src.rpm",
+      "sourceRpm": "glibc-2.43-9.2.hum1.src.rpm"
+    },
+    {
+      "name": "gmp",
+      "version": "1:6.3.0-6.1.hum1",
+      "type": "rpm",
+      "license": "(LGPL-3.0-or-later OR GPL-2.0-or-later OR (LGPL-3.0-or-later AND GPL-2.0-or-later)) AND GFDL-1.3-invariants-or-later",
+      "purl": "pkg:rpm/redhat/gmp@6.3.0-6.1.hum1?arch=x86_64&distro=hummingbird-20251124&epoch=1&upstream=gmp-6.3.0-6.1.hum1.src.rpm",
+      "sourceRpm": "gmp-6.3.0-6.1.hum1.src.rpm"
+    },
+    {
+      "name": "grep",
+      "version": "3.12-4.1.hum1",
+      "type": "rpm",
+      "license": "GPL-3.0-or-later AND LGPL-3.0-or-later AND LGPL-2.1-or-later AND GPL-2.0-or-later AND LGPL-2.0-or-later AND GFDL-1.3-no-invariants-or-later",
+      "purl": "pkg:rpm/redhat/grep@3.12-4.1.hum1?arch=x86_64&distro=hummingbird-20251124&upstream=grep-3.12-4.1.hum1.src.rpm",
+      "sourceRpm": "grep-3.12-4.1.hum1.src.rpm"
+    },
+    {
+      "name": "hummingbird-gpg-keys",
+      "version": "20251124-1.17.hum1",
+      "type": "rpm",
+      "license": "GPL-2.0-or-later",
+      "purl": "pkg:rpm/redhat/hummingbird-gpg-keys@20251124-1.17.hum1?arch=noarch&distro=hummingbird-20251124&upstream=hummingbird-release-20251124-1.17.hum1.src.rpm",
+      "sourceRpm": "hummingbird-release-20251124-1.17.hum1.src.rpm"
+    },
+    {
+      "name": "hummingbird-release",
+      "version": "20251124-1.17.hum1",
+      "type": "rpm",
+      "license": "GPL-2.0-or-later",
+      "purl": "pkg:rpm/redhat/hummingbird-release@20251124-1.17.hum1?arch=noarch&distro=hummingbird-20251124&upstream=hummingbird-release-20251124-1.17.hum1.src.rpm",
+      "sourceRpm": "hummingbird-release-20251124-1.17.hum1.src.rpm"
+    },
+    {
+      "name": "hummingbird-repos",
+      "version": "20251124-1.17.hum1",
+      "type": "rpm",
+      "license": "GPL-2.0-or-later",
+      "purl": "pkg:rpm/redhat/hummingbird-repos@20251124-1.17.hum1?arch=noarch&distro=hummingbird-20251124&upstream=hummingbird-release-20251124-1.17.hum1.src.rpm",
+      "sourceRpm": "hummingbird-release-20251124-1.17.hum1.src.rpm"
+    },
+    {
+      "name": "libacl",
+      "version": "2.4.0-2.1.hum1",
+      "type": "rpm",
+      "license": "LGPL-2.1-or-later",
+      "purl": "pkg:rpm/redhat/libacl@2.4.0-2.1.hum1?arch=x86_64&distro=hummingbird-20251124&upstream=acl-2.4.0-2.1.hum1.src.rpm",
+      "sourceRpm": "acl-2.4.0-2.1.hum1.src.rpm"
+    },
+    {
+      "name": "libattr",
+      "version": "2.6.0-2.2.hum1",
+      "type": "rpm",
+      "license": "LGPL-2.1-or-later",
+      "purl": "pkg:rpm/redhat/libattr@2.6.0-2.2.hum1?arch=x86_64&distro=hummingbird-20251124&upstream=attr-2.6.0-2.2.hum1.src.rpm",
+      "sourceRpm": "attr-2.6.0-2.2.hum1.src.rpm"
+    },
+    {
+      "name": "libbrotli",
+      "version": "1.2.1-1.hum1",
+      "type": "rpm",
+      "license": "MIT",
+      "purl": "pkg:rpm/redhat/libbrotli@1.2.1-1.hum1?arch=x86_64&distro=hummingbird-20251124&upstream=brotli-1.2.1-1.hum1.src.rpm",
+      "sourceRpm": "brotli-1.2.1-1.hum1.src.rpm"
+    },
+    {
+      "name": "libcap",
+      "version": "2.78-2.1.hum1",
+      "type": "rpm",
+      "license": "BSD-3-Clause OR GPL-2.0-only",
+      "purl": "pkg:rpm/redhat/libcap@2.78-2.1.hum1?arch=x86_64&distro=hummingbird-20251124&upstream=libcap-2.78-2.1.hum1.src.rpm",
+      "sourceRpm": "libcap-2.78-2.1.hum1.src.rpm"
+    },
+    {
+      "name": "libcap-ng",
+      "version": "0.9.6-1.1.hum1",
+      "type": "rpm",
+      "license": "LGPL-2.0-or-later",
+      "purl": "pkg:rpm/redhat/libcap-ng@0.9.6-1.1.hum1?arch=x86_64&distro=hummingbird-20251124&upstream=libcap-ng-0.9.6-1.1.hum1.src.rpm",
+      "sourceRpm": "libcap-ng-0.9.6-1.1.hum1.src.rpm"
+    },
+    {
+      "name": "libeconf",
+      "version": "0.7.9-4.2.hum1",
+      "type": "rpm",
+      "license": "MIT",
+      "purl": "pkg:rpm/redhat/libeconf@0.7.9-4.2.hum1?arch=x86_64&distro=hummingbird-20251124&upstream=libeconf-0.7.9-4.2.hum1.src.rpm",
+      "sourceRpm": "libeconf-0.7.9-4.2.hum1.src.rpm"
+    },
+    {
+      "name": "libgcc",
+      "version": "16.2.1-3.1.hum1",
+      "type": "rpm",
+      "license": "GPL-3.0-or-later AND LGPL-3.0-or-later AND GPL-3.0-or-later WITH GCC-exception-3.1 AND GPL-3.0-or-later WITH Texinfo-exception AND LGPL-2.1-or-later WITH GCC-exception-2.0 AND GPL-2.0-or-later WITH GCC-exception-2.0 AND GPL-2.0-or-later WITH GNU-compiler-exception AND BSL-1.0 AND GFDL-1.3-or-later AND Linux-man-pages-copyleft-2-para AND SunPro AND BSD-1-Clause AND BSD-2-Clause AND BSD-2-Clause-Views AND BSD-3-Clause AND BSD-4-Clause AND BSD-Source-Code AND Zlib AND MIT AND Apache-2.0 AND Apache-2.0 WITH LLVM-exception AND ZPL-2.1 AND ISC AND LicenseRef-scancode-public-domain AND HP-1986 AND curl AND Martin-Birgmeier AND HPND-Markus-Kuhn AND dtoa AND SMLNJ AND AMD-newlib AND OAR AND HPND-merchantability-variant AND HPND-Intel",
+      "purl": "pkg:rpm/redhat/libgcc@16.2.1-3.1.hum1?arch=x86_64&distro=hummingbird-20251124&upstream=gcc-16.2.1-3.1.hum1.src.rpm",
+      "sourceRpm": "gcc-16.2.1-3.1.hum1.src.rpm"
+    },
+    {
+      "name": "libselinux",
+      "version": "3.11-5.1.hum1",
+      "type": "rpm",
+      "license": "LicenseRef-scancode-public-domain",
+      "purl": "pkg:rpm/redhat/libselinux@3.11-5.1.hum1?arch=x86_64&distro=hummingbird-20251124&upstream=libselinux-3.11-5.1.hum1.src.rpm",
+      "sourceRpm": "libselinux-3.11-5.1.hum1.src.rpm"
+    },
+    {
+      "name": "libsepol",
+      "version": "3.11-2.1.hum1",
+      "type": "rpm",
+      "license": "LGPL-2.1-or-later",
+      "purl": "pkg:rpm/redhat/libsepol@3.11-2.1.hum1?arch=x86_64&distro=hummingbird-20251124&upstream=libsepol-3.11-2.1.hum1.src.rpm",
+      "sourceRpm": "libsepol-3.11-2.1.hum1.src.rpm"
+    },
+    {
+      "name": "libstdc++",
+      "version": "16.2.1-3.1.hum1",
+      "type": "rpm",
+      "license": "GPL-3.0-or-later AND LGPL-3.0-or-later AND GPL-3.0-or-later WITH GCC-exception-3.1 AND GPL-3.0-or-later WITH Texinfo-exception AND LGPL-2.1-or-later WITH GCC-exception-2.0 AND GPL-2.0-or-later WITH GCC-exception-2.0 AND GPL-2.0-or-later WITH GNU-compiler-exception AND BSL-1.0 AND GFDL-1.3-or-later AND Linux-man-pages-copyleft-2-para AND SunPro AND BSD-1-Clause AND BSD-2-Clause AND BSD-2-Clause-Views AND BSD-3-Clause AND BSD-4-Clause AND BSD-Source-Code AND Zlib AND MIT AND Apache-2.0 AND Apache-2.0 WITH LLVM-exception AND ZPL-2.1 AND ISC AND LicenseRef-scancode-public-domain AND HP-1986 AND curl AND Martin-Birgmeier AND HPND-Markus-Kuhn AND dtoa AND SMLNJ AND AMD-newlib AND OAR AND HPND-merchantability-variant AND HPND-Intel",
+      "purl": "pkg:rpm/redhat/libstdc%2B%2B@16.2.1-3.1.hum1?arch=x86_64&distro=hummingbird-20251124&upstream=gcc-16.2.1-3.1.hum1.src.rpm",
+      "sourceRpm": "gcc-16.2.1-3.1.hum1.src.rpm"
+    },
+    {
+      "name": "libuv",
+      "version": "1:1.52.1-2.2.hum1",
+      "type": "rpm",
+      "license": "MIT AND CC-BY-4.0 AND ISC AND BSD-2-Clause",
+      "purl": "pkg:rpm/redhat/libuv@1.52.1-2.2.hum1?arch=x86_64&distro=hummingbird-20251124&epoch=1&upstream=libuv-1.52.1-2.2.hum1.src.rpm",
+      "sourceRpm": "libuv-1.52.1-2.2.hum1.src.rpm"
+    },
+    {
+      "name": "mpfr",
+      "version": "4.2.2-4.1.hum1",
+      "type": "rpm",
+      "license": "LGPL-3.0-or-later",
+      "purl": "pkg:rpm/redhat/mpfr@4.2.2-4.1.hum1?arch=x86_64&distro=hummingbird-20251124&upstream=mpfr-4.2.2-4.1.hum1.src.rpm",
+      "sourceRpm": "mpfr-4.2.2-4.1.hum1.src.rpm"
+    },
+    {
+      "name": "ncurses-base",
+      "version": "6.6-3.1.hum1",
+      "type": "rpm",
+      "license": "MIT-open-group",
+      "purl": "pkg:rpm/redhat/ncurses-base@6.6-3.1.hum1?arch=noarch&distro=hummingbird-20251124&upstream=ncurses-6.6-3.1.hum1.src.rpm",
+      "sourceRpm": "ncurses-6.6-3.1.hum1.src.rpm"
+    },
+    {
+      "name": "ncurses-libs",
+      "version": "6.6-3.1.hum1",
+      "type": "rpm",
+      "license": "MIT-open-group",
+      "purl": "pkg:rpm/redhat/ncurses-libs@6.6-3.1.hum1?arch=x86_64&distro=hummingbird-20251124&upstream=ncurses-6.6-3.1.hum1.src.rpm",
+      "sourceRpm": "ncurses-6.6-3.1.hum1.src.rpm"
+    },
+    {
+      "name": "nodejs26",
+      "version": "1:26.13.0-0.1.1.hum1",
+      "type": "rpm",
+      "license": "Apache-2.0 AND Artistic-2.0 AND BSD-2-Clause AND BSD-3-Clause AND BlueOak-1.0.0 AND CC-BY-3.0 AND CC0-1.0 AND ISC AND MIT",
+      "purl": "pkg:rpm/redhat/nodejs26@26.13.0-0.1.1.hum1?arch=x86_64&distro=hummingbird-20251124&epoch=1&upstream=nodejs26-26.13.0-0.1.1.hum1.src.rpm",
+      "sourceRpm": "nodejs26-26.13.0-0.1.1.hum1.src.rpm"
+    },
+    {
+      "name": "nodejs26-bin",
+      "version": "1:26.13.0-0.1.1.hum1",
+      "type": "rpm",
+      "license": "Apache-2.0 AND Artistic-2.0 AND BSD-2-Clause AND BSD-3-Clause AND BlueOak-1.0.0 AND CC-BY-3.0 AND CC0-1.0 AND ISC AND MIT",
+      "purl": "pkg:rpm/redhat/nodejs26-bin@26.13.0-0.1.1.hum1?arch=noarch&distro=hummingbird-20251124&epoch=1&upstream=nodejs26-26.13.0-0.1.1.hum1.src.rpm",
+      "sourceRpm": "nodejs26-26.13.0-0.1.1.hum1.src.rpm"
+    },
+    {
+      "name": "nodejs26-libs",
+      "version": "1:26.13.0-0.1.1.hum1",
+      "type": "rpm",
+      "license": "Apache-2.0 AND Artistic-2.0 AND BSD-2-Clause AND BSD-3-Clause AND BlueOak-1.0.0 AND CC-BY-3.0 AND CC0-1.0 AND ISC AND MIT",
+      "purl": "pkg:rpm/redhat/nodejs26-libs@26.13.0-0.1.1.hum1?arch=x86_64&distro=hummingbird-20251124&epoch=1&upstream=nodejs26-26.13.0-0.1.1.hum1.src.rpm",
+      "sourceRpm": "nodejs26-26.13.0-0.1.1.hum1.src.rpm"
+    },
+    {
+      "name": "nodejs26-npm",
+      "version": "1:11.20.0-1.26.13.0.0.1.1.hum1",
+      "type": "rpm",
+      "license": "Apache-2.0 AND Artistic-2.0 AND BSD-2-Clause AND BSD-3-Clause AND BlueOak-1.0.0 AND CC-BY-3.0 AND CC0-1.0 AND ISC AND MIT",
+      "purl": "pkg:rpm/redhat/nodejs26-npm@11.20.0-1.26.13.0.0.1.1.hum1?arch=noarch&distro=hummingbird-20251124&epoch=1&upstream=nodejs26-26.13.0-0.1.1.hum1.src.rpm",
+      "sourceRpm": "nodejs26-26.13.0-0.1.1.hum1.src.rpm"
+    },
+    {
+      "name": "nodejs26-npm-bin",
+      "version": "1:26.13.0-0.1.1.hum1",
+      "type": "rpm",
+      "license": "Apache-2.0 AND Artistic-2.0 AND BSD-2-Clause AND BSD-3-Clause AND BlueOak-1.0.0 AND CC-BY-3.0 AND CC0-1.0 AND ISC AND MIT",
+      "purl": "pkg:rpm/redhat/nodejs26-npm-bin@26.13.0-0.1.1.hum1?arch=noarch&distro=hummingbird-20251124&epoch=1&upstream=nodejs26-26.13.0-0.1.1.hum1.src.rpm",
+      "sourceRpm": "nodejs26-26.13.0-0.1.1.hum1.src.rpm"
+    },
+    {
+      "name": "openssl-fips-provider-upstream",
+      "version": "1:3.5.9-0.3.hum1",
+      "type": "rpm",
+      "license": "Apache-2.0",
+      "purl": "pkg:rpm/redhat/openssl-fips-provider-upstream@3.5.9-0.3.hum1?arch=x86_64&distro=hummingbird-20251124&epoch=1&upstream=openssl-3.5.9-0.3.hum1.src.rpm",
+      "sourceRpm": "openssl-3.5.9-0.3.hum1.src.rpm"
+    },
+    {
+      "name": "openssl-libs",
+      "version": "1:3.5.9-0.3.hum1",
+      "type": "rpm",
+      "license": "Apache-2.0",
+      "purl": "pkg:rpm/redhat/openssl-libs@3.5.9-0.3.hum1?arch=x86_64&distro=hummingbird-20251124&epoch=1&upstream=openssl-3.5.9-0.3.hum1.src.rpm",
+      "sourceRpm": "openssl-3.5.9-0.3.hum1.src.rpm"
+    },
+    {
+      "name": "pam-libs",
+      "version": "1.7.2-4.1.hum1",
+      "type": "rpm",
+      "license": "BSD-3-Clause AND GPL-2.0-or-later",
+      "purl": "pkg:rpm/redhat/pam-libs@1.7.2-4.1.hum1?arch=x86_64&distro=hummingbird-20251124&upstream=pam-1.7.2-4.1.hum1.src.rpm",
+      "sourceRpm": "pam-1.7.2-4.1.hum1.src.rpm"
+    },
+    {
+      "name": "pcre2",
+      "version": "10.49-1.hum1",
+      "type": "rpm",
+      "license": "BSD-3-Clause AND FSFULLR AND X11 AND GPL-2.0-or-later AND FSFAP AND FSFUL AND GPL-3.0-or-later",
+      "purl": "pkg:rpm/redhat/pcre2@10.49-1.hum1?arch=x86_64&distro=hummingbird-20251124&upstream=pcre2-10.49-1.hum1.src.rpm",
+      "sourceRpm": "pcre2-10.49-1.hum1.src.rpm"
+    },
+    {
+      "name": "pcre2-syntax",
+      "version": "10.49-1.hum1",
+      "type": "rpm",
+      "license": "BSD-3-Clause AND FSFULLR AND X11 AND GPL-2.0-or-later AND FSFAP AND FSFUL AND GPL-3.0-or-later",
+      "purl": "pkg:rpm/redhat/pcre2-syntax@10.49-1.hum1?arch=noarch&distro=hummingbird-20251124&upstream=pcre2-10.49-1.hum1.src.rpm",
+      "sourceRpm": "pcre2-10.49-1.hum1.src.rpm"
+    },
+    {
+      "name": "readline",
+      "version": "8.3-7.1.hum1",
+      "type": "rpm",
+      "license": "GPL-3.0-or-later AND GPL-2.0-or-later AND GFDL-1.3-no-invariants-or-later",
+      "purl": "pkg:rpm/redhat/readline@8.3-7.1.hum1?arch=x86_64&distro=hummingbird-20251124&upstream=readline-8.3-7.1.hum1.src.rpm",
+      "sourceRpm": "readline-8.3-7.1.hum1.src.rpm"
+    },
+    {
+      "name": "sed",
+      "version": "4.10-2.1.hum1",
+      "type": "rpm",
+      "license": "GPL-3.0-or-later",
+      "purl": "pkg:rpm/redhat/sed@4.10-2.1.hum1?arch=x86_64&distro=hummingbird-20251124&upstream=sed-4.10-2.1.hum1.src.rpm",
+      "sourceRpm": "sed-4.10-2.1.hum1.src.rpm"
+    },
+    {
+      "name": "setup",
+      "version": "2.15.1-2.1.hum1",
+      "type": "rpm",
+      "license": "LicenseRef-scancode-public-domain",
+      "purl": "pkg:rpm/redhat/setup@2.15.1-2.1.hum1?arch=noarch&distro=hummingbird-20251124&upstream=setup-2.15.1-2.1.hum1.src.rpm",
+      "sourceRpm": "setup-2.15.1-2.1.hum1.src.rpm"
+    },
+    {
+      "name": "sqlite-libs",
+      "version": "3.54.1-1.hum1",
+      "type": "rpm",
+      "license": "blessing",
+      "purl": "pkg:rpm/redhat/sqlite-libs@3.54.1-1.hum1?arch=x86_64&distro=hummingbird-20251124&upstream=sqlite-3.54.1-1.hum1.src.rpm",
+      "sourceRpm": "sqlite-3.54.1-1.hum1.src.rpm"
+    },
+    {
+      "name": "systemd-libs",
+      "version": "261.2-1.1.hum1",
+      "type": "rpm",
+      "license": "LGPL-2.1-or-later AND MIT",
+      "purl": "pkg:rpm/redhat/systemd-libs@261.2-1.1.hum1?arch=x86_64&distro=hummingbird-20251124&upstream=systemd-261.2-1.1.hum1.src.rpm",
+      "sourceRpm": "systemd-261.2-1.1.hum1.src.rpm"
+    },
+    {
+      "name": "zlib-ng-compat",
+      "version": "2.3.3-6.1.hum1",
+      "type": "rpm",
+      "license": "Zlib",
+      "purl": "pkg:rpm/redhat/zlib-ng-compat@2.3.3-6.1.hum1?arch=x86_64&distro=hummingbird-20251124&upstream=zlib-ng-2.3.3-6.1.hum1.src.rpm",
+      "sourceRpm": "zlib-ng-2.3.3-6.1.hum1.src.rpm"
+    }
+  ]
+}

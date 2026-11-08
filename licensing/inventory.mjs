@@ -1,0 +1,60 @@
+import { readFile, writeFile } from "node:fs/promises";
+import assert from "node:assert/strict";
+import { format } from "prettier";
+
+const lock = JSON.parse(await readFile("package-lock.json", "utf8"));
+const packages = Object.entries(lock.packages)
+  .filter(([location]) => location !== "")
+  .map(([location, item]) => ({
+    name: item.name ?? location.split("node_modules/").at(-1),
+    version: item.version,
+    paths: [location],
+    origin: item.resolved,
+    integrity: item.integrity,
+    license: item.license ?? "UNRESOLVED",
+    attribution: `Retain the upstream copyright and license files in ${location}.`,
+    materialModifications: "None",
+    inclusion: item.dev
+      ? "Development only"
+      : item.os && (!item.os.includes("linux") || !item.cpu?.includes("x64"))
+        ? "Locked optional distribution; excluded from linux/amd64 runtime"
+        : "Production dependency; platform selection applies",
+  }));
+
+if (packages.some((item) => item.license === "UNRESOLVED")) {
+  throw new Error(
+    "Resolve missing dependency license metadata before publishing the inventory.",
+  );
+}
+
+const content = await format(
+  JSON.stringify({ source: "package-lock.json", packages }),
+  { parser: "json" },
+);
+
+if (process.argv.includes("--check")) {
+  assert.equal(
+    await readFile("licensing/dependencies.json", "utf8"),
+    content,
+    "Dependency license inventory is stale",
+  );
+  const base = JSON.parse(
+    await readFile("licensing/base-runtime.json", "utf8"),
+  );
+  const containerfile = await readFile("Containerfile", "utf8");
+  const digest = [
+    ...containerfile.matchAll(
+      /^FROM registry\.access\.redhat\.com\/hi\/nodejs@(sha256:[a-f0-9]{64})/gm,
+    ),
+  ].at(-1)?.[1];
+  assert.equal(
+    base.digest,
+    digest,
+    "Runtime-base license inventory identifies a different digest",
+  );
+} else {
+  await writeFile("licensing/dependencies.json", content);
+}
+console.log(
+  `Inventoried ${packages.length} locked distributions, including platform-optional packages.`,
+);

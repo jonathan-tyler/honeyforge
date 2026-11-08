@@ -1,0 +1,16 @@
+{
+  "name": "@honeyforge/sample",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/sample-component.d.ts",
+      "import": "./dist/sample-component.js"
+    },
+    "./component-factories": {
+      "types": "./dist/sample-component-factories.d.ts",
+      "import": "./dist/sample-component-factories.js"
+    }
+  }
+}

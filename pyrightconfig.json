@@ -1,0 +1,6 @@
+{
+  "include": ["container/tests/runtime_smoke.py"],
+  "typeCheckingMode": "strict",
+  "pythonVersion": "3.14",
+  "pythonPlatform": "Linux"
+}

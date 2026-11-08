@@ -1,0 +1,15 @@
+.git
+.ingress
+.egress
+**/node_modules
+**/dist
+**/*.tsbuildinfo
+output
+tests/output
+.env*
+.npmrc
+**/*.pem
+**/*.key
+**/*.log
+.vscode
+.idea
