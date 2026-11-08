@@ -16,6 +16,7 @@ import subprocess
 import tarfile
 import termios
 import time
+from types import FrameType
 from typing import TypedDict, cast
 
 
@@ -32,13 +33,13 @@ class Event(TypedDict, total=False):
 
 
 def command(*args: str) -> str:
-    return subprocess.check_output(args, text=True).strip()
+    return subprocess.check_output(args, text=True, timeout=30).strip()
 
 
 def screen(dev: str, workspace: str, events: list[Event]) -> Screen:
     response = subprocess.run(
         ["podman", "exec", "-i", dev, "node", f"{workspace}/container/tests/screen.mjs"],
-        input=json.dumps(events), text=True, capture_output=True, check=True,
+        input=json.dumps(events), text=True, capture_output=True, check=True, timeout=15,
     )
     value: object = json.loads(response.stdout)
 
@@ -80,9 +81,19 @@ def artifacts(container: str) -> None:
     assert process.stdout is not None
     names: set[str] = set()
 
-    with tarfile.open(fileobj=process.stdout, mode="r|") as archive:
-        for entry in archive:
-            names.add(entry.name.removeprefix("./").rstrip("/"))
+    try:
+        with tarfile.open(fileobj=process.stdout, mode="r|") as archive:
+            for entry in archive:
+                names.add(entry.name.removeprefix("./").rstrip("/"))
+    finally:
+        process.stdout.close()
+
+        if process.poll() is None:
+            try:
+                process.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=5)
 
     assert process.wait(timeout=30) == 0
     assert "app/dist/main.js" in names
@@ -163,16 +174,28 @@ def exercise(image: str, dev: str, workspace: str, exit_method: str) -> dict[str
 
         return {"exit": exit_method, "container": container, "initial": initial, "resized": resized, "restored": final, "exitCode": 0, "hostPtyRestored": True}
     finally:
-        if process is not None and process.poll() is None:
-            subprocess.run(["podman", "stop", "--time", "2", container], check=False, capture_output=True)
-            process.wait(timeout=10)
+        try:
+            if process is not None and process.poll() is None:
+                subprocess.run(["podman", "stop", "--time", "2", container], check=False, capture_output=True, timeout=15)
 
-        command("podman", "rm", "--force", container)
-        os.close(master)
-        os.close(slave)
+                try:
+                    process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait(timeout=5)
+        finally:
+            try:
+                command("podman", "rm", "--force", container)
+            finally:
+                os.close(master)
+                os.close(slave)
 
 
 def main() -> None:
+    def interrupt(_signum: int, _frame: FrameType | None) -> None:
+        raise KeyboardInterrupt
+
+    signal.signal(signal.SIGTERM, interrupt)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--image", required=True)
     parser.add_argument("--dev-container", required=True)

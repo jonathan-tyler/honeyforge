@@ -29,6 +29,13 @@ run() {
     test "$exit_code" -eq 0
 }
 
+development_start() {
+    local launch
+    printf -v launch '%q ' podman exec -it --workdir "$container_workspace" "$dev_container" npm start
+    printf 'Interactive task: %s\n' "$launch"
+    { sleep 3; printf q; } | timeout 20s script --quiet --return --command "$launch" tests/output/development-start.typescript
+}
+
 test "$(git rev-parse --verify "$base_revision^{commit}")" = "$base_revision"
 assert_revision
 printf 'Exact-result verification base=%s result=%s; initial worktree clean.\n' "$base_revision" "$result_revision"
@@ -37,6 +44,9 @@ run podman inspect --format '{{.Id}} {{.Image}} {{.Config.User}} {{json .Mounts}
 run podman exec --workdir "$container_workspace" "$dev_container" bash -lc \
     'test "$(id -u)" -ne 0 && test -w "$HOME" && test -w . && command -v tsc && command -v tsserver && command -v typescript-language-server && tsc --version && typescript-language-server --version && node --version && npm --version && npm ci && npm run verify'
 run podman exec --workdir "$container_workspace" "$dev_container" npm audit --omit=dev
+run development_start
+run shellcheck container/verify.sh .devcontainer/post-create.sh
+run bash -n container/verify.sh .devcontainer/post-create.sh
 run podman build --no-cache --target runtime --label "org.opencontainers.image.revision=$result_revision" -t localhost/honeyforge:runtime .
 runtime_image="$(podman image inspect --format '{{.Id}}' localhost/honeyforge:runtime)"
 run podman image inspect --format '{{.Id}} {{.Architecture}} {{.Os}} {{.Config.User}} {{json .Config.Entrypoint}} {{index .Config.Labels "org.opencontainers.image.revision"}}' "$runtime_image"

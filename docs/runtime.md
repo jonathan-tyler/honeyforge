@@ -49,6 +49,14 @@ there as a substitute for this check. The checker removes its runtime subjects
 even on failure and writes `tests/output/runtime-terminal.json` on success.
 Stop the development subject from the host when finished; retain its state if needed.
 
+For fail-fast exact-source verification, `bash container/verify.sh BASE RESULT
+DEV_CONTAINER CONTAINER_WORKSPACE` requires a clean checkout at the full RESULT
+commit. Besides the OCI engine and host Python, it uses Bash, curl, jq, ShellCheck,
+and util-linux `script`/`timeout`. It runs clean restore/quality tasks, interactive
+`npm start`, an uncached runtime build and PTY checks, manifest/catalog refresh, and
+vulnerability observations; it checks the revision and worktree again at the end.
+It reuses the explicitly supplied development subject and does not own its shutdown.
+
 ## Limits and redistribution
 
 Only linux/amd64 glibc and text rendering are supported here. There is no graphics,
