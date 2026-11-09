@@ -1,14 +1,13 @@
-# honeyforge
+# Project context: honeyforge
 
-honeyforge is an attention/workspace application with a synthetic attention-inbox
-reading preview. The preview does not define real publishing, discovery,
+The honeyforge application provides an attention/workspace interface with a synthetic
+attention-inbox reading preview. The preview does not define real publishing, discovery,
 persistence, triage, or group priority policy.
 
 ## Language
 
 **honeyforge**:
-The product name, always lowercase. honey-junction is a naming fallback only,
-not a second product or a registered namespace.
+The product name, always lowercase.
 
 **Attention inbox**:
 The collection of observed items available for reading, initially ordered oldest

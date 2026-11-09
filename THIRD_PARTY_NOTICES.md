@@ -1,6 +1,6 @@
 # Third-party notices
 
-honeyforge's MIT grant covers its original code, not its dependencies or base image.
+The MIT grant for honeyforge covers its original code, not its dependencies or base image.
 No third-party source snippets are copied into the application.
 
 ## npm inventory and attribution
