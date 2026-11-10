@@ -1,6 +1,6 @@
 # Runtime
 
-This image runs the native-backed honeyforge fake attention-inbox reading preview
+This image runs the native-backed honeyforge fake attention-inbox triage preview
 or a read-only local planning overview. It needs no MCP server or database and
 resets presentation state on each launch. Node's experimental
 FFI API and OpenTUI's matching native package are required; compiled JavaScript
@@ -68,7 +68,9 @@ python3 container/tests/runtime_smoke.py \
 ```
 
 The host orchestrates disposable runtime containers through their real image
-entrypoint. Inbox checks use no mounts. They verify initial/empty/live/reset behavior, aligned
+entrypoint. Inbox checks use no mounts. They verify initial/empty/live/reset behavior,
+deliberate seen visits versus automatic selection, reversible actioned markers and
+dimmed readable rows, hide/show with selected/all-hidden safety, aligned
 caps by actual terminal cell columns, selection-following details, complete long
 description/source/context through keyboard paging (wrapped whitespace normalized), optional fields,
 Unicode, and selection stability on arrival. It resizes from 140x30 to 64x18 and
@@ -114,7 +116,8 @@ exist for LGPL compliance, not as application development tooling. See
 Retain base-image notices. Current upstream vulnerability reports must be triaged;
 successful tests are not a security clearance.
 
-The preview is synthetic reading only: no real publication, persistence, triage,
-seen/actioned state, priority controls, search, session launching, or path execution.
+Inbox triage is synthetic session-local bookkeeping only: no real publication,
+persistence, business-workflow transition, priority controls, search, session
+launching, or path execution. The planning view remains read-only.
 Terminal font and ambiguous-width conventions may differ; the cell-alignment check
 covers the supplied Unicode text, not every terminal/font combination.

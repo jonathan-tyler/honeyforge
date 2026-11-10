@@ -1,8 +1,14 @@
 import type {
   AttentionInboxComponent,
-  AttentionInboxItem,
+  AttentionInboxEntry,
 } from "@honeyforge/attention-inbox";
-import { createCliRenderer, TextRenderable } from "@opentui/core";
+import {
+  createCliRenderer,
+  dim,
+  StyledText,
+  t,
+  TextRenderable,
+} from "@opentui/core";
 import stringWidth from "string-width";
 
 const kindSymbols = {
@@ -70,7 +76,7 @@ function wrap(text: string, width: number): string[] {
 }
 
 function details(
-  item: AttentionInboxItem | undefined,
+  item: AttentionInboxEntry | undefined,
   width: number,
 ): string[] {
   if (!item) {
@@ -83,6 +89,7 @@ function details(
     `Group identity: ${item.group.id}`,
     `Kind: ${kindSymbols[item.kind]} ${item.kind}`,
     `Receipt: ${item.receivedAt}`,
+    `Seen: ${item.seen ? "yes" : "no"} | Actioned: ${item.actioned ? "yes" : "no"} (session only)`,
     "",
     `Description: ${item.description}`,
     "",
@@ -110,7 +117,9 @@ export async function runAttentionInboxTerminal(
     top: 0,
     wrapMode: "none",
   });
-  let items: readonly AttentionInboxItem[] = [];
+  let items: readonly AttentionInboxEntry[] = [];
+  let visibleItems: readonly AttentionInboxEntry[] = [];
+  let hideActioned = false;
   let selectedId: string | undefined;
   let reading = false;
   let scroll = 0;
@@ -118,6 +127,17 @@ export async function runAttentionInboxTerminal(
   let bodyHeight = 1;
 
   renderer.root.add(screen);
+
+  function refreshSelection(): void {
+    visibleItems = hideActioned
+      ? items.filter((item) => !item.actioned)
+      : items;
+
+    if (!visibleItems.some((item) => item.id === selectedId)) {
+      selectedId = visibleItems[0]?.id;
+      scroll = 0;
+    }
+  }
 
   function paint(): void {
     const width = Math.max(1, renderer.width);
@@ -134,8 +154,11 @@ export async function runAttentionInboxTerminal(
     const wide = width >= 100;
     const listWidth = wide ? Math.floor((width - 3) * 0.46) : width;
     const detailWidth = wide ? width - listWidth - 3 : width;
-    const selectedIndex = items.findIndex((item) => item.id === selectedId);
-    const detailLines = details(items[selectedIndex], detailWidth);
+    const selectedIndex = visibleItems.findIndex(
+      (item) => item.id === selectedId,
+    );
+
+    const detailLines = details(visibleItems[selectedIndex], detailWidth);
 
     bodyHeight = height - 5;
     detailLineCount = detailLines.length;
@@ -143,57 +166,80 @@ export async function runAttentionInboxTerminal(
 
     const start = Math.max(
       0,
-      Math.min(selectedIndex - bodyHeight + 1, items.length - bodyHeight),
+      Math.min(
+        selectedIndex - bodyHeight + 1,
+        visibleItems.length - bodyHeight,
+      ),
     );
-    const listLines = items.slice(start, start + bodyHeight).map((item) => {
-      const content = `${item.group.label} ${kindSymbols[item.kind]} ${item.description}`;
+
+    const rows = visibleItems.slice(start, start + bodyHeight);
+    const listLines = rows.map((item) => {
+      const marker = `[${item.seen ? "s" : "u"}${item.actioned ? "A" : "-"}]`;
+      const content = `${marker} ${item.group.label} ${kindSymbols[item.kind]} ${item.description}`;
 
       return `${item.id === selectedId ? ">" : " "} ❬ ${fit(content, listWidth - 6)} ❭`;
     });
 
-    if (items.length === 0) {
-      listLines.push("Inbox empty — no synthetic items.");
+    if (visibleItems.length === 0) {
+      listLines.push(
+        items.length
+          ? "All hidden; f shows actioned."
+          : "Inbox empty — no synthetic items.",
+      );
     }
 
     const body = Array.from({ length: bodyHeight }, (_, row) => {
       const detail = detailLines[scroll + row] ?? "";
+      const list = fit(listLines[row] ?? "", listWidth);
+      const styledList = rows[row]?.actioned ? dim(list) : list;
 
       return wide
-        ? `${fit(listLines[row] ?? "", listWidth)} │ ${fit(detail, detailWidth)}`
-        : fit(reading ? detail : (listLines[row] ?? ""), width);
+        ? t`${styledList} │ ${fit(detail, detailWidth)}\n`
+        : reading
+          ? t`${fit(detail, width)}\n`
+          : t`${styledList}\n`;
     });
 
-    screen.content = [
+    const header = [
       fit(`honeyforge / ${previewLabel}`, width),
       fit(
-        `${items.length} items | ${reading ? "Details" : "List"} | selected: ${selectedId ?? "none"} | ${wide ? "side by side" : "compact"}`,
+        `${visibleItems.length} items | ${reading ? "Details" : "List"} | selected: ${selectedId ?? "none"} | ${wide ? "side by side" : "compact"} | ${hideActioned ? "hidden" : "shown"}`,
         width,
       ),
       fit(
         width < 40
-          ? "j/k Enter Esc q"
+          ? "j/k Enter Esc x f q"
           : width < 60
             ? "j/k | Enter read | Esc | q: quit"
             : `j/k ↑/↓: ${reading ? "scroll" : "select"} | Enter read | Esc list | q: quit`,
         width,
       ),
-      ...body,
+    ].join("\n");
+
+    const footer = [
       fit(
         `g/G: first/last | Ctrl-d/u: page | details ${scroll + 1}-${Math.min(scroll + bodyHeight, detailLineCount)}/${detailLineCount}`,
         width,
       ),
-      fit("? question   ◇ approval   ≡ review   ! action   · notice", width),
+      fit(
+        width < 60
+          ? "x:actioned f:hide/show"
+          : "x: actioned | f: hide/show | u unseen s seen A actioned",
+        width,
+      ),
     ].join("\n");
+
+    screen.content = new StyledText([
+      ...t`${header}\n`.chunks,
+      ...body.flatMap((line) => line.chunks),
+      ...t`${footer}`.chunks,
+    ]);
   }
 
   const unsubscribe = attentionInbox.items.observe((snapshot) => {
     items = snapshot;
 
-    if (!items.some((item) => item.id === selectedId)) {
-      selectedId = items[0]?.id;
-      scroll = 0;
-    }
-
+    refreshSelection();
     paint();
   });
 
@@ -204,10 +250,21 @@ export async function runAttentionInboxTerminal(
       return;
     }
 
-    if (key.name === "escape") {
+    if (key.name === "f" && !key.ctrl && !key.meta) {
+      hideActioned = !hideActioned;
+      refreshSelection();
+    } else if (key.name === "x" && !key.ctrl && !key.meta) {
+      if (selectedId) {
+        attentionInbox.items.toggleActioned(selectedId);
+      }
+    } else if (key.name === "escape") {
       reading = false;
     } else if (key.name === "return") {
       reading = true;
+
+      if (selectedId) {
+        attentionInbox.items.visit(selectedId);
+      }
     } else {
       const last = key.name === "g" && key.shift;
       const first = key.name === "g" && !key.shift;
@@ -226,6 +283,10 @@ export async function runAttentionInboxTerminal(
               ? -1
               : 0;
 
+      if (!(first || last || pageDown || pageUp || down || up)) {
+        return;
+      }
+
       if (reading) {
         scroll = Math.max(
           0,
@@ -234,19 +295,27 @@ export async function runAttentionInboxTerminal(
             detailLineCount - bodyHeight,
           ),
         );
+
+        if (selectedId) {
+          attentionInbox.items.visit(selectedId);
+        }
       } else {
-        const index = items.findIndex((item) => item.id === selectedId);
+        const index = visibleItems.findIndex((item) => item.id === selectedId);
         const next = Math.max(
           0,
           Math.min(
-            first ? 0 : last ? items.length - 1 : index + delta,
-            items.length - 1,
+            first ? 0 : last ? visibleItems.length - 1 : index + delta,
+            visibleItems.length - 1,
           ),
         );
 
-        if (items[next]?.id !== selectedId) {
-          selectedId = items[next]?.id;
+        if (visibleItems[next]?.id !== selectedId) {
+          selectedId = visibleItems[next]?.id;
           scroll = 0;
+        }
+
+        if (selectedId) {
+          attentionInbox.items.visit(selectedId);
         }
       }
     }

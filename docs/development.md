@@ -65,9 +65,23 @@ All identity, description, source, and opaque context text is available in detai
 row ellipses do not discard it. Resize is supported. Below 24 columns or 7 rows,
 an enlarge-terminal message replaces the view; q still quits.
 
+Deliberate navigation (including first/last and paging) or Enter marks the visited
+item seen. Initial display, resize, arrivals, filtering, and automatic replacement
+selection do not. Press x to toggle actioned independently, in either list or
+details. Press f to hide/show actioned rows; they remain visible by default, dimmed
+but readable. A surviving selected identity stays selected; hiding the selected
+row chooses the first visible row without marking it seen. If all rows are hidden,
+f restores them. No item is deleted by filtering.
+
+Row markers are `[u-]` (unseen), `[s-]` (seen), `[uA]` or `[sA]` (actioned).
+Details spell out both markers. Markers and filter settings survive same-session
+reading, arrivals, and layout changes, but reset on launch. They are bookkeeping
+only: no approval, cancellation, completion, publisher signal, or permission to
+resume work. There is no undo-seen control or disk persistence.
+
 Rows use `?`, `◇`, `≡`, `!`, and `·` for question, approval, review, action, and
 notice. Framing is padded by display cells, not JavaScript string length. No mouse
-interaction, path opening, or item mutation is provided. See [runtime.md](runtime.md)
+interaction, path opening, or business-workflow transition is provided. See [runtime.md](runtime.md)
 for independent-image launches and the automated terminal oracle.
 
 The LSP check uses a disposable configured TypeScript document, not a version-only

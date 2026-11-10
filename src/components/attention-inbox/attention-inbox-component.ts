@@ -6,6 +6,7 @@ export interface AttentionInboxComponent {
 }
 
 export type {
+  AttentionInboxEntry,
   AttentionInboxItem,
   AttentionInboxItems,
 } from "./core/attention-inbox-items.js";

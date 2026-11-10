@@ -58,9 +58,14 @@ const detailLines = Array.from(
       ?.translateToString(true, detailColumn, terminal.cols) ?? "",
 );
 const rightCaps = [];
+const dimmedRows = [];
 
 for (let row = 0; row < terminal.rows; row++) {
   const line = buffer.getLine(buffer.viewportY + row);
+
+  if (line?.getCell(4)?.isDim()) {
+    dimmedRows.push(row);
+  }
 
   for (let column = 0; column < terminal.cols; column++) {
     if (line?.getCell(column)?.getChars() === "❭") {
@@ -74,6 +79,7 @@ console.log(
     lines,
     detailLines,
     rightCaps,
+    dimmedRows,
     buffer: buffer.type,
     cursorVisible,
     unicodeVersion: terminal.unicode.activeVersion,

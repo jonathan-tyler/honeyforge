@@ -6,12 +6,21 @@ not product policy. Do not add empty capabilities merely to populate a layout.
 
 ## Attention inbox
 
-`@honeyforge/attention-inbox` owns item observations and receipt ordering. Its
-ordinary surface exposes `AttentionInboxComponent`, item observations, and the
+`@honeyforge/attention-inbox` owns item observations, receipt ordering, and separate
+seen/actioned bookkeeping. Its ordinary surface exposes `AttentionInboxComponent`,
+item observations, and the
 observation capability: subscribing synchronously supplies the initial immutable
 snapshot, then replacement snapshots; the returned function unsubscribes.
 Dispose the component after its consumers stop. Ordering is numeric receipt
 ascending, then ordinal item identity, independent of labels and delivery order.
+
+Observed entries extend source items with immutable `seen` and `actioned` flags.
+The public `items.visit(id)` records a deliberate visit; `items.toggleActioned(id)`
+reverses actioned without changing seen. Unknown identities are ignored. Both
+operations publish replacement observations when state changes. Core retains the
+markers by identity across source observations until component disposal; no source
+write or publisher operation exists. Observation and marker operations reject use
+after disposal.
 
 The operation-colocated source abstraction in local `core/` supplies observations;
 local `infrastructure/` implements the synthetic initial, empty, and live sources.
@@ -23,8 +32,12 @@ component-owned factory; do not expose provider types through the ordinary surfa
 
 `src/terminal/` drives that ordinary surface. It owns selection identity, reading
 position, Unicode display-width framing, responsive layout, and native renderer
-lifecycle, not business ordering or synthetic fixtures. Component-owned tests
-exercise observations; host-owned composition tests exercise selection of scenarios.
+lifecycle, not business ordering, marker policy, or synthetic fixtures. Hide/show
+is a presentation filter over complete observations, not a source mutation.
+Only deliberate navigation/reading calls `visit`; render, resize, arrival, and
+filter-driven replacement do not. Component-owned tests exercise the public
+observations and marker operations; host-owned composition tests exercise
+scenario selection and fresh-instance reset.
 The runtime publisher retains each workspace manifest and compiled output, preserving
 npm links without shipping component tests, source, or compilation metadata.
 

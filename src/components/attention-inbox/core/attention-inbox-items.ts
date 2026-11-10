@@ -8,9 +8,20 @@ export interface AttentionInboxItem {
   readonly context?: string;
 }
 
+export interface AttentionInboxEntry extends AttentionInboxItem {
+  readonly seen: boolean;
+  readonly actioned: boolean;
+}
+
 export interface AttentionInboxItems {
   /** Delivers an initial snapshot synchronously, then complete replacement snapshots. */
-  observe(listener: (items: readonly AttentionInboxItem[]) => void): () => void;
+  observe(
+    listener: (items: readonly AttentionInboxEntry[]) => void,
+  ): () => void;
+  /** Records a deliberate visit, never an automatic selection or presentation change. */
+  visit(id: string): void;
+  /** Reverses session-local bookkeeping without changing seen or signaling a publisher. */
+  toggleActioned(id: string): void;
 }
 
 export interface AttentionInboxSource {

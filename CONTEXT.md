@@ -1,9 +1,9 @@
 # Project context: honeyforge
 
 The honeyforge application provides an attention/workspace interface with a synthetic
-attention-inbox reading preview and a read-only planning overview of an explicitly
-selected local source. Neither view defines real publishing, discovery, persistence,
-triage, group priority, or execution policy.
+attention-inbox preview with session-local triage and a read-only planning overview
+of an explicitly selected local source. Neither view defines real publishing,
+discovery, persistence, group priority, or execution policy.
 
 ## Language
 
@@ -16,8 +16,16 @@ receipt first with item identity breaking ties deterministically.
 
 **Item**:
 A question, approval, review, action, or notice with stable identity, a group,
-description, receipt, and optional source and context. Reading an item does not
-mark it seen, action it, or change its priority.
+description, receipt, and optional source and context. Reading does not action an
+item or change its priority; a deliberate focus visit records it as seen.
+
+**Seen**:
+Session-local bookkeeping that an item was deliberately visited, not merely rendered
+or automatically selected. It does not signal a publisher or grant permission to act.
+
+**Actioned**:
+Separate, reversible session-local bookkeeping set explicitly by the reader, not
+approval, cancellation, completion, or permission to resume work.
 
 **Group**:
 A stable identity attached to items, distinct from its human-facing display label.
