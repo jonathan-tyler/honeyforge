@@ -1,4 +1,5 @@
 import headless from "@xterm/headless";
+import unicode11 from "@xterm/addon-unicode11";
 
 const { Terminal } = headless;
 const chunks = [];
@@ -9,6 +10,11 @@ for await (const chunk of process.stdin) {
 
 const input = JSON.parse(Buffer.concat(chunks).toString("utf8"));
 const terminal = new Terminal({ cols: 80, rows: 24, allowProposedApi: true });
+
+// xterm's default Unicode 6 table counts modern emoji as one cell, corrupting differential replays.
+terminal.loadAddon(new unicode11.Unicode11Addon());
+terminal.unicode.activeVersion = "11";
+
 let cursorVisible = true;
 
 for (const [final, value] of [
@@ -70,6 +76,7 @@ console.log(
     rightCaps,
     buffer: buffer.type,
     cursorVisible,
+    unicodeVersion: terminal.unicode.activeVersion,
     modes: terminal.modes,
   }),
 );

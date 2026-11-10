@@ -28,6 +28,7 @@ class Screen(TypedDict):
     rightCaps: list[int]
     buffer: str
     cursorVisible: bool
+    unicodeVersion: str
     modes: dict[str, bool | str]
 
 

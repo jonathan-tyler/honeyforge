@@ -145,7 +145,8 @@ def exercise_planning(image: str, dev: str, workspace: str, scenario: str, exit_
                 assert "".join(LONG_NAME.split()) in complete, complete
                 assert "ID:prd01" in complete and "Status:accepted" in complete and "Source:/planning-data" in complete, complete
                 assert "Locator:deliverables/prd01-orchard/prd01-orchard.md" in complete, complete
-                capture("back", b"\x1b")
+                back = capture("back", b"\x1b")
+                assert back["lines"][4:-2] == initial["lines"][4:-2], (initial, back)
                 ticket = capture("enter-first-child", b"l")
                 assert "> tkt01" in text(ticket), ticket
                 up = capture("arrow-up", b"\x1b[A")

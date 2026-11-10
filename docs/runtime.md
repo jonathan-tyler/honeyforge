@@ -75,8 +75,10 @@ Unicode, and selection stability on arrival. It resizes from 140x30 to 64x18 and
 back, verifies a fresh repaint, and exercises q/Ctrl+C/SIGINT/SIGTERM exit,
 alternate-screen/cursor/input-mode reset, host PTY termios restoration, and the
 exported runtime artifact boundary (including workspace outputs and the fake).
-Captured bytes are decoded by xterm in development; the application never runs
-there as a substitute for this check. The checker removes its runtime subjects
+Captured bytes are decoded by xterm with its Unicode 11 width provider in
+development. Its default Unicode 6 tables mismeasure modern emoji and corrupt
+differential frame replay. The application never runs there as a substitute for
+this check. The checker removes its runtime subjects
 even on failure and writes `tests/output/runtime-terminal.json` on success.
 Planning checks use exactly one read-only synthetic planning-data mount, with no
 development/application source mount. They verify both containment families,
