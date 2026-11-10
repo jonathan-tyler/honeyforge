@@ -73,6 +73,55 @@ for independent-image launches and the automated terminal oracle.
 The LSP check uses a disposable configured TypeScript document, not a version-only
 probe. Its client declares diagnostic support, and it removes its temporary files.
 
+## Planning reading
+
+After building, run inside an interactive development terminal:
+
+```sh
+npm start -- --view planning --planning-source /path/to/selected-source
+```
+
+Select the source directory itself; no parent-root discovery takes place. Relative
+paths resolve against launch cwd. Planning requires a source and rejects inbox
+scenario controls; the default launch and `--view inbox` keep the synthetic inbox.
+Invalid combinations fail before terminal setup.
+
+The outline has ID, Name, and Status columns. Roots initially expand one level;
+deeper branches start collapsed. Use j/k or arrows to select, l/Right to expand
+or enter the first child, and h/Left to collapse or move to the parent. Enter opens
+full details; j/k scroll, Ctrl-d/u or PageDown/PageUp page, and g/G jump to the
+first/last row or detail line. Esc returns to the outline; q quits in every state.
+At least 24 columns and 8 rows are needed for normal display. Resizing retains the
+selected scoped identity. Full source, name, status, identity, and locator remain
+keyboard-readable in details even when columns are abbreviated.
+
+The source adapter reads only these active locations beneath the selected directory:
+
+```text
+deliverables/prdNN-<slug>/prdNN-<slug>.md
+deliverables/prdNN-<slug>/tickets/tktNN-<slug>.md
+deliverables/prdNN-<slug>/assignments/tktNN-<slug>/{asnNN,usrNN}-<slug>.md
+wayfinding/mapNN-<slug>/mapNN-<slug>.md
+wayfinding/mapNN-<slug>/decisions/decNN-<slug>.md
+```
+
+Containment follows those locations, not links or body text. Assignment folders
+identify their parent by ticket ID even if the folder slug differs. Filename IDs
+are scoped by source and ancestors; explicit metadata IDs must match, ignoring
+case. Name precedence is nonempty YAML title, first H1 with a matching ID prefix
+removed, then readable filename slug. YAML status strings display without a
+universal enum; missing/empty strings display `Not recorded`. Non-string observed
+metadata, unreadable recognized files, expected symlinks, missing canonical parents,
+and duplicate identities fail the entire read visibly. Enter shows full diagnostics.
+Empty collections are valid; an absent source is an error. Terminal controls are
+escaped rather than executed. Document bodies, paths, and links never launch tools.
+
+Archives, arbitrary Markdown, state/context documents, evidence, checkouts, and
+transport/results are not traversed. Active records remain visible even with done
+statuses. The header shows the initial successful observation time, not record
+modification time. There is no refresh/retry-in-process, polling, source writing,
+saved UI state, or status/liveness inference; relaunch to observe a new initial read.
+
 ## Runtime verification and dependency maintenance
 
 Follow [runtime.md](runtime.md) to build and exercise the independent runtime image.

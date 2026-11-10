@@ -3,5 +3,8 @@
   "compilerOptions": { "rootDir": "src", "outDir": "dist" },
   "include": ["src/*.ts", "src/terminal/**/*.ts"],
   "exclude": ["src/components", "dist", "node_modules"],
-  "references": [{ "path": "src/components/attention-inbox" }]
+  "references": [
+    { "path": "src/components/attention-inbox" },
+    { "path": "src/components/planning-overview" }
+  ]
 }

@@ -1,7 +1,8 @@
 # Runtime
 
-This image runs the native-backed honeyforge fake attention-inbox reading preview.
-It needs no MCP server or database and resets on each launch. Node's experimental
+This image runs the native-backed honeyforge fake attention-inbox reading preview
+or a read-only local planning overview. It needs no MCP server or database and
+resets presentation state on each launch. Node's experimental
 FFI API and OpenTUI's matching native package are required; compiled JavaScript
 alone is not a self-contained executable.
 
@@ -23,6 +24,20 @@ content scenarios. Resize the terminal; q quits. Ctrl+C, SIGINT, SIGTERM, and SI
 cleanup rather than immediate application `process.exit`. The renderer owns raw
 input, alternate-screen lifecycle, repainting, and native teardown; application
 code awaits its `closed` promise. SIGKILL cannot perform cleanup.
+
+For planning, mount only the selected data directory read-only, not a home,
+application checkout, or broader working tree:
+
+```sh
+podman run --rm -it --env TERM=xterm-256color \
+  --mount "type=bind,source=/absolute/path/to/planning-data,target=/planning-data,ro=true" \
+  localhost/honeyforge:runtime --view planning --planning-source /planning-data
+```
+
+The nonroot runtime needs read/search permission on the selected data. No source
+data is baked into the image. See [planning reading](development.md#planning-reading)
+for canonical locations, metadata rules, the outline keymap, full details, and
+initial-read limitations. Planning uses the same native renderer cleanup signals.
 
 The runtime has its own digest-pinned Hummingbird Node default base and directly
 executes Node as UID/GID 65532 with `--experimental-ffi`. Its writable home is
@@ -53,7 +68,7 @@ python3 container/tests/runtime_smoke.py \
 ```
 
 The host orchestrates disposable runtime containers through their real image
-entrypoint, with no mounts. It verifies initial/empty/live/reset behavior, aligned
+entrypoint. Inbox checks use no mounts. They verify initial/empty/live/reset behavior, aligned
 caps by actual terminal cell columns, selection-following details, complete long
 description/source/context through keyboard paging (wrapped whitespace normalized), optional fields,
 Unicode, and selection stability on arrival. It resizes from 140x30 to 64x18 and
@@ -63,6 +78,12 @@ exported runtime artifact boundary (including workspace outputs and the fake).
 Captured bytes are decoded by xterm in development; the application never runs
 there as a substitute for this check. The checker removes its runtime subjects
 even on failure and writes `tests/output/runtime-terminal.json` on success.
+Planning checks use exactly one read-only synthetic planning-data mount, with no
+development/application source mount. They verify both containment families,
+native/missing status, initial expansion, keyboard expansion/collapse/parent/child
+navigation, repeated scoped IDs, complete long/Unicode details, narrow/wide/tiny
+resize, empty/error/safe-text states, and q/Ctrl+C/SIGINT/SIGTERM restoration.
+Source byte hashes and the mount's read-only flag are checked independently.
 Stop the development subject from the host when finished; retain its state if needed.
 
 For fail-fast exact-source verification, `bash container/verify.sh BASE RESULT
@@ -77,8 +98,10 @@ It reuses the explicitly supplied development subject and does not own its shutd
 
 Only linux/amd64 glibc and text rendering are supported here. There is no graphics,
 GPU, Bun application runtime, external service, or multi-platform claim. Dimensions
-below 24 columns or 7 rows show an enlarge-terminal message; the normal view needs
-at least that size. Wide layout begins at 100 columns. Experimental FFI and upstream native changes require
+below 24 columns or 7 rows for inbox (8 rows for planning) show an enlarge-terminal
+message; the normal view needs at least that size. The inbox side-by-side layout
+begins at 100 columns; planning details use the full screen at every supported width.
+Experimental FFI and upstream native changes require
 reverification on updates. Image builds require registry and corresponding-source
 network access; downloads fail closed on hash mismatch.
 

@@ -1,8 +1,8 @@
 # honeyforge
 
 honeyforge is an attention/workspace application with a synthetic attention-inbox
-reading preview. The preview does not define real publishing, discovery,
-persistence, triage, or group priority policy.
+reading preview and a read-only planning overview of an explicitly selected local
+source. Neither view defines publishing, persistence, triage, or execution policy.
 
 ## Language
 
@@ -26,3 +26,20 @@ Different groups can share a label.
 **Context path**:
 An opaque display string accompanying an item, not a filesystem reference to
 resolve, open, or execute.
+
+**Planning observation**:
+A best-effort initial reading of one selected source, with native recorded statuses
+and containment. Its observation time is not record modification time or a promise
+of freshness.
+
+**Planning identity**:
+A record's identity within its selected source and ancestors; repeated local IDs
+under different parents remain distinct.
+
+**Recorded status**:
+Source-provided status text, not an inferred completion, liveness, or acceptance
+judgment. Missing or empty status is displayed as `Not recorded`.
+
+**Containment**:
+The zero-or-one-parent relationship displayed in the planning outline, not a
+dependency, priority, or execution order.

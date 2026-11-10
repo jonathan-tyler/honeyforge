@@ -28,6 +28,32 @@ exercise observations; host-owned composition tests exercise selection of scenar
 The runtime publisher retains each workspace manifest and compiled output, preserving
 npm links without shipping component tests, source, or compilation metadata.
 
+## Planning overview
+
+`@honeyforge/planning-overview` owns scoped identity, containment validity,
+immutable native-status observations, and whole-read outcomes. Its ordinary
+`PlanningOverviewComponent.read()` surface retains one initial result for the
+component lifetime: either complete roots with an observation time or a diagnostic
+with no records. Nodes have ordinary children, not a closed workflow-kind enum.
+
+An operation-local core read port receives records from private local-workflow
+infrastructure. Core validates missing parents, duplicate locations/identities,
+and cyclic containment, sorts siblings by source-relative locator, and freezes
+the tree. The adapter recognizes only its documented canonical locations; YAML
+parsing never evaluates source instructions or configuration. Held directory
+descriptors and no-follow opens protect descendant traversal, including concurrent
+directory replacement, on the supported Linux runtime. Reads are still best-effort
+across concurrent edits, not a transaction, and do not lock writers.
+
+Composition validates view/source options and selects the restricted local factory.
+The terminal consumes only the ordinary surface and owns scoped selection,
+expansion, fitting, safe display, full details, input, and renderer lifecycle.
+The inbox and planning components do not exchange records or share a business kernel.
+Component-owned tests exercise read outcomes; composition tests exercise real
+temporary source directories; native runtime tests mount only synthetic planning
+data read-only. The existing publisher discovers both workspaces and retains their
+compiled output and production dependencies.
+
 ## Component shape
 
 Each capability becomes a private ESM npm workspace `@honeyforge/<capability>` and

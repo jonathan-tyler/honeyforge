@@ -14,6 +14,7 @@ import select
 import signal
 import struct
 import subprocess
+import sys
 import tarfile
 import termios
 import time
@@ -103,6 +104,9 @@ def artifacts(container: str) -> None:
     assert "app/src/components/attention-inbox/dist/infrastructure/fake-attention-inbox-source.js" in names
     assert "app/src/components/attention-inbox/dist/core/attention-inbox.js" in names
     assert "app/src/components/attention-inbox/package.json" in names
+    assert "app/src/components/planning-overview/package.json" in names
+    assert "app/src/components/planning-overview/dist/infrastructure/local-workflow-source.js" in names
+    assert "app/node_modules/yaml/package.json" in names
     assert "app/node_modules/@opentui/core-linux-x64/libopentui.so" in names
     assert "usr/lib/node_modules_26/npm/LICENSE" in names
     assert "usr/lib/sysimage/rpm/rpmdb.sqlite" in names
@@ -308,6 +312,9 @@ def exercise(image: str, dev: str, workspace: str, exit_method: str, scenario: s
 
 
 def main() -> None:
+    # Imported checker modules must not create bytecode in the source checkout.
+    sys.dont_write_bytecode = True
+
     def interrupt(_signum: int, _frame: FrameType | None) -> None:
         raise KeyboardInterrupt
 
@@ -322,10 +329,14 @@ def main() -> None:
     workspace = cast(str, args.workspace)
     identity = command("podman", "image", "inspect", "--format", "{{.Id}}", image)
     results = [exercise(identity, dev, workspace, method, scenario) for method, scenario in (("q", "initial"), ("ctrl-c", "live"), ("SIGINT", "empty"), ("SIGTERM", "initial"))]
+    from planning_runtime import exercise_planning
+
+    planning = [exercise_planning(identity, dev, workspace, scenario, method) for scenario, method in (("initial", "q"), ("empty", "ctrl-c"), ("error", "SIGINT"), ("safe", "SIGTERM"))]
     output = Path("tests/output")
     output.mkdir(parents=True, exist_ok=True)
-    (output / "runtime-terminal.json").write_text(json.dumps({"image": identity, "results": results}, indent=2) + "\n")
+    (output / "runtime-terminal.json").write_text(json.dumps({"image": identity, "results": results, "planning": planning}, indent=2) + "\n")
     print(f"Runtime inbox initial/empty/live/reset, 140x30 → 64x18 → 140x30, Unicode cap alignment, complete keyboard reading, stable arrival selection, q/Ctrl+C/SIGINT/SIGTERM restoration and artifact exclusions passed: {identity}")
+    print("Planning hierarchy/status, keyboard outline/full reading, Unicode/resize/stable scoped identity, empty/error/safe text, one read-only data mount and terminal/source restoration passed.")
 
 
 if __name__ == "__main__":

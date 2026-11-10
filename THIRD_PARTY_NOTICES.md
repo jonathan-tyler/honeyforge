@@ -24,6 +24,11 @@ Synthetic preview text is original honeyforge data, not a third-party asset.
 First-party workspace packages and npm links are not third-party distributions
 and are excluded from that inventory; the root MIT grant covers them.
 
+The planning source adapter uses `yaml` (ISC, Copyright Eemeli Aro), from
+<https://github.com/eemeli/yaml>, to parse YAML metadata without evaluating source
+instructions. Its original `node_modules/yaml/LICENSE` is retained unmodified in
+the runtime. The dependency inventory records the exact registry release and hash.
+
 ### Bundled parser/query assets and layout code
 
 Core's `assets/` directory retains JavaScript WASM from tree-sitter-javascript

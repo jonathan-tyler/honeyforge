@@ -1,5 +1,8 @@
 {
-  "include": ["container/tests/runtime_smoke.py"],
+  "include": [
+    "container/tests/runtime_smoke.py",
+    "container/tests/planning_runtime.py"
+  ],
   "typeCheckingMode": "strict",
   "pythonVersion": "3.14",
   "pythonPlatform": "Linux"

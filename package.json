@@ -19,7 +19,7 @@
     "format:check": "prettier --check .",
     "format": "prettier --write .",
     "test": "npm run test:components && node --test tests/composition/*.test.mjs architecture/tests/*.test.mjs",
-    "test:components": "tsc --build src/components/attention-inbox/tsconfig.tests.json && node --test src/components/attention-inbox/tests/dist/*.test.js",
+    "test:components": "tsc --build src/components/attention-inbox/tsconfig.tests.json src/components/planning-overview/tsconfig.tests.json && node --test src/components/*/tests/dist/*.test.js",
     "check:architecture": "eslint src && node architecture/graph-check.mjs",
     "start": "node --experimental-ffi dist/main.js",
     "test:lsp": "node .devcontainer/lsp-smoke.mjs",
@@ -28,6 +28,7 @@
   },
   "dependencies": {
     "@honeyforge/attention-inbox": "0.1.0",
+    "@honeyforge/planning-overview": "0.1.0",
     "@opentui/core": "0.8.3",
     "string-width": "7.2.0"
   },
