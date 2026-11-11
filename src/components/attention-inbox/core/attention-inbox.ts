@@ -1,14 +1,21 @@
 import type {
   AttentionInboxEntry,
+  AttentionInboxImportance,
   AttentionInboxItem,
   AttentionInboxItems,
   AttentionInboxSource,
 } from "./attention-inbox-items.js";
+import { compareAttentionInboxEntries } from "./attention-inbox-ordering.js";
 
 export class DefaultAttentionInbox {
   readonly items: AttentionInboxItems;
   private readonly seen = new Set<string>();
   private readonly actioned = new Set<string>();
+  private readonly groupImportance = new Map<
+    string,
+    AttentionInboxImportance
+  >();
+
   private readonly listeners = new Set<
     (items: readonly AttentionInboxEntry[]) => void
   >();
@@ -56,6 +63,19 @@ export class DefaultAttentionInbox {
 
         this.publish(this.snapshot);
       },
+      setGroupImportance: (groupId, importance) => {
+        this.initialize();
+
+        if (
+          !this.snapshot.some((item) => item.group.id === groupId) ||
+          (this.groupImportance.get(groupId) ?? "medium") === importance
+        ) {
+          return;
+        }
+
+        this.groupImportance.set(groupId, importance);
+        this.publish(this.snapshot);
+      },
     };
   }
 
@@ -72,16 +92,13 @@ export class DefaultAttentionInbox {
       Object.freeze({
         ...item,
         group: Object.freeze({ ...item.group }),
+        importance: this.groupImportance.get(item.group.id) ?? "medium",
         seen: this.seen.has(item.id),
         actioned: this.actioned.has(item.id),
       }),
     );
 
-    snapshot.sort(
-      (left, right) =>
-        left.receivedAt - right.receivedAt ||
-        compareIdentity(left.id, right.id),
-    );
+    snapshot.sort(compareAttentionInboxEntries);
     this.snapshot = Object.freeze(snapshot);
 
     for (const listener of this.listeners) {
@@ -95,11 +112,4 @@ export class DefaultAttentionInbox {
     this.listeners.clear();
     this.source.dispose();
   }
-}
-
-function compareIdentity(
-  left: AttentionInboxItem["id"],
-  right: AttentionInboxItem["id"],
-): number {
-  return left < right ? -1 : left > right ? 1 : 0;
 }

@@ -8,7 +8,10 @@ export interface AttentionInboxItem {
   readonly context?: string;
 }
 
+export type AttentionInboxImportance = "high" | "medium" | "low";
+
 export interface AttentionInboxEntry extends AttentionInboxItem {
+  readonly importance: AttentionInboxImportance;
   readonly seen: boolean;
   readonly actioned: boolean;
 }
@@ -22,6 +25,11 @@ export interface AttentionInboxItems {
   visit(id: string): void;
   /** Reverses session-local bookkeeping without changing seen or signaling a publisher. */
   toggleActioned(id: string): void;
+  /** Sets session-local importance for an observed group, including its future items. */
+  setGroupImportance(
+    groupId: string,
+    importance: AttentionInboxImportance,
+  ): void;
 }
 
 export interface AttentionInboxSource {

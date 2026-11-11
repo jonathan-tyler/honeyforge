@@ -9,9 +9,14 @@ export function createPreview(args: readonly string[]) {
 
   if (
     (args.length !== 0 && (args.length !== 2 || args[0] !== "--scenario")) ||
-    (scenario !== "initial" && scenario !== "empty" && scenario !== "live")
+    (scenario !== "initial" &&
+      scenario !== "empty" &&
+      scenario !== "live" &&
+      scenario !== "importance")
   ) {
-    throw new Error("Usage: npm start -- [--scenario initial|empty|live]");
+    throw new Error(
+      "Usage: npm start -- [--scenario initial|empty|live|importance]",
+    );
   }
 
   return {
@@ -54,7 +59,7 @@ export function createApplication(
       options.has(key)
     ) {
       throw new Error(
-        "Usage: [--view inbox] [--scenario initial|empty|live] OR --view planning --planning-source <directory>",
+        "Usage: [--view inbox] [--scenario initial|empty|live|importance] OR --view planning --planning-source <directory>",
       );
     }
 

@@ -48,6 +48,7 @@ After `npm run build`, run inside an interactive development terminal:
 npm start
 npm start -- --scenario empty
 npm start -- --scenario live
+npm start -- --scenario importance
 ```
 
 The default is `initial`; `--scenario initial` is equivalent. Every launch visibly
@@ -56,6 +57,10 @@ unequal descriptions, CJK and composed/combining Unicode, optional fields, and t
 distinct group identities sharing a label. Empty has no items. Live starts with the
 same five, then adds one notice three seconds after observation starts; it never
 changes the surviving selected identity. Invalid arguments fail before terminal setup.
+
+The `importance` scenario adds numeric-receipt and equal-time examples to the initial
+items, then introduces an older studio notice after ten seconds. Use it to explore
+group-wide ranking and selection stability as rows move, without a service prerequisite.
 
 Use j/k or arrows to select, g/G for first/last, Enter to read, and Esc to return
 to the list. While reading, j/k scroll, Ctrl-d/u or PageDown/PageUp page, and g/G
@@ -78,6 +83,17 @@ Details spell out both markers. Markers and filter settings survive same-session
 reading, arrivals, and layout changes, but reset on launch. They are bookkeeping
 only: no approval, cancellation, completion, publisher signal, or permission to
 resume work. There is no undo-seen control or disk persistence.
+
+Press 1 for high, 2 for medium, or 3 for low importance for the selected item's entire
+group, in either list or details. Rows and details show the current setting. All groups
+start medium. Order is high, medium, low, then numeric oldest receipt and ordinal item
+identity for ties, independent of kind, seen/actioned, and source labels. Equal display
+labels do not combine groups. Existing and future items share their group's setting.
+Changing importance preserves selected identity/details and does not mark an item seen.
+Settings survive same-session navigation, reading, arrivals, filtering, and resize;
+fresh launch resets to medium. Hidden items keep their settings and markers and return
+in the correct order. This is reading order only, not publisher impact or permission
+to execute work.
 
 Rows use `?`, `◇`, `≡`, `!`, and `·` for question, approval, review, action, and
 notice. Framing is padded by display cells, not JavaScript string length. No mouse

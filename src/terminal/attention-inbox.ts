@@ -87,6 +87,7 @@ function details(
     `Item: ${item.id}`,
     `Group: ${item.group.label}`,
     `Group identity: ${item.group.id}`,
+    `Group importance: ${item.importance} (session only)`,
     `Kind: ${kindSymbols[item.kind]} ${item.kind}`,
     `Receipt: ${item.receivedAt}`,
     `Seen: ${item.seen ? "yes" : "no"} | Actioned: ${item.actioned ? "yes" : "no"} (session only)`,
@@ -175,7 +176,7 @@ export async function runAttentionInboxTerminal(
     const rows = visibleItems.slice(start, start + bodyHeight);
     const listLines = rows.map((item) => {
       const marker = `[${item.seen ? "s" : "u"}${item.actioned ? "A" : "-"}]`;
-      const content = `${marker} ${item.group.label} ${kindSymbols[item.kind]} ${item.description}`;
+      const content = `${marker} [${item.importance}] ${item.group.label} ${kindSymbols[item.kind]} ${item.description}`;
 
       return `${item.id === selectedId ? ">" : " "} ❬ ${fit(content, listWidth - 6)} ❭`;
     });
@@ -210,7 +211,7 @@ export async function runAttentionInboxTerminal(
         width < 40
           ? "j/k Enter Esc x f q"
           : width < 60
-            ? "j/k | Enter read | Esc | q: quit"
+            ? "j/k Enter read Esc x f q: quit"
             : `j/k ↑/↓: ${reading ? "scroll" : "select"} | Enter read | Esc list | q: quit`,
         width,
       ),
@@ -223,8 +224,8 @@ export async function runAttentionInboxTerminal(
       ),
       fit(
         width < 60
-          ? "x:actioned f:hide/show"
-          : "x: actioned | f: hide/show | u unseen s seen A actioned",
+          ? "1:high 2:medium 3:low"
+          : "1:high 2:medium 3:low | x: actioned | f: hide/show | u unseen s seen A actioned",
         width,
       ),
     ].join("\n");
@@ -250,7 +251,16 @@ export async function runAttentionInboxTerminal(
       return;
     }
 
-    if (key.name === "f" && !key.ctrl && !key.meta) {
+    if (["1", "2", "3"].includes(key.name) && !key.ctrl && !key.meta) {
+      const selected = visibleItems.find((item) => item.id === selectedId);
+
+      if (selected) {
+        attentionInbox.items.setGroupImportance(
+          selected.group.id,
+          key.name === "1" ? "high" : key.name === "2" ? "medium" : "low",
+        );
+      }
+    } else if (key.name === "f" && !key.ctrl && !key.meta) {
       hideActioned = !hideActioned;
       refreshSelection();
     } else if (key.name === "x" && !key.ctrl && !key.meta) {

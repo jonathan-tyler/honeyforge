@@ -1,9 +1,9 @@
 # Project context: honeyforge
 
 The honeyforge application provides an attention/workspace interface with a synthetic
-attention-inbox preview with session-local triage and a read-only planning overview
+attention-inbox preview with session-local triage and group importance, and a read-only planning overview
 of an explicitly selected local source. Neither view defines real publishing,
-discovery, persistence, group priority, or execution policy.
+discovery, persistence, publisher impact, or execution policy.
 
 ## Language
 
@@ -11,13 +11,13 @@ discovery, persistence, group priority, or execution policy.
 The product name, always lowercase.
 
 **Attention inbox**:
-The collection of observed items available for reading, initially ordered oldest
-receipt first with item identity breaking ties deterministically.
+The collection of observed items available for reading, ordered by group importance,
+then oldest receipt first with item identity breaking ties deterministically.
 
 **Item**:
 A question, approval, review, action, or notice with stable identity, a group,
 description, receipt, and optional source and context. Reading does not action an
-item or change its priority; a deliberate focus visit records it as seen.
+item or change group importance; a deliberate focus visit records it as seen.
 
 **Seen**:
 Session-local bookkeeping that an item was deliberately visited, not merely rendered
@@ -30,6 +30,10 @@ approval, cancellation, completion, or permission to resume work.
 **Group**:
 A stable identity attached to items, distinct from its human-facing display label.
 Different groups can share a label.
+
+**Group importance**:
+A session-local high, medium, or low setting for a group's existing and future items,
+defaulting to medium. It changes reading order, not publisher or execution policy.
 
 **Context path**:
 An opaque display string accompanying an item, not a filesystem reference to

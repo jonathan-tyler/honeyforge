@@ -15,10 +15,14 @@ podman build --no-cache --target runtime -t localhost/honeyforge:runtime .
 podman run --rm -it --env TERM=xterm-256color localhost/honeyforge:runtime
 podman run --rm -it --env TERM=xterm-256color localhost/honeyforge:runtime --scenario empty
 podman run --rm -it --env TERM=xterm-256color localhost/honeyforge:runtime --scenario live
+podman run --rm -it --env TERM=xterm-256color localhost/honeyforge:runtime --scenario importance
 ```
 
 The default/`initial` scenario has five synthetic items; `empty` has none; `live`
 adds a notice after three seconds. Relaunch resets to the initial scenario state.
+The `importance` scenario supplies varied receipts/ties and a ten-second older arrival;
+1/2/3 set the selected group's high/medium/low reading importance, reset to medium
+on every launch.
 See [development.md](development.md#reading-preview) for the complete keymap and
 content scenarios. Resize the terminal; q quits. Ctrl+C, SIGINT, SIGTERM, and SIGHUP use renderer
 cleanup rather than immediate application `process.exit`. The renderer owns raw
@@ -82,6 +86,10 @@ development. Its default Unicode 6 tables mismeasure modern emoji and corrupt
 differential frame replay. The application never runs there as a substitute for
 this check. The checker removes its runtime subjects
 even on failure and writes `tests/output/runtime-terminal.json` on success.
+The importance scenario exercises real 1/2/3 input, exact tier/receipt/tie order,
+existing and late group items, unvisited selected details after automatic movement,
+and importance retention with filtering, both layouts, and resize. A later fresh
+process independently checks medium defaults and reset markers.
 Planning checks use exactly one read-only synthetic planning-data mount, with no
 development/application source mount. They verify both containment families,
 native/missing status, initial expansion, keyboard expansion/collapse/parent/child
@@ -117,7 +125,7 @@ Retain base-image notices. Current upstream vulnerability reports must be triage
 successful tests are not a security clearance.
 
 Inbox triage is synthetic session-local bookkeeping only: no real publication,
-persistence, business-workflow transition, priority controls, search, session
+persistence, business-workflow transition, publisher/execution priority, search, session
 launching, or path execution. The planning view remains read-only.
 Terminal font and ambiguous-width conventions may differ; the cell-alignment check
 covers the supplied Unicode text, not every terminal/font combination.

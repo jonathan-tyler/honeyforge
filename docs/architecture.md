@@ -6,24 +6,30 @@ not product policy. Do not add empty capabilities merely to populate a layout.
 
 ## Attention inbox
 
-`@honeyforge/attention-inbox` owns item observations, receipt ordering, and separate
-seen/actioned bookkeeping. Its ordinary surface exposes `AttentionInboxComponent`,
+`@honeyforge/attention-inbox` owns item observations, group importance, ordering, and
+separate seen/actioned bookkeeping. Its ordinary surface exposes `AttentionInboxComponent`,
 item observations, and the
 observation capability: subscribing synchronously supplies the initial immutable
 snapshot, then replacement snapshots; the returned function unsubscribes.
-Dispose the component after its consumers stop. Ordering is numeric receipt
-ascending, then ordinal item identity, independent of labels and delivery order.
+Dispose the component after its consumers stop. An internal core ordering-policy
+function orders high before medium before low, then numeric receipt ascending,
+then ordinal item identity. Labels, kind, markers, and delivery order are not axes.
 
-Observed entries extend source items with immutable `seen` and `actioned` flags.
+Observed entries extend source items with immutable `importance`, `seen`, and `actioned` state.
 The public `items.visit(id)` records a deliberate visit; `items.toggleActioned(id)`
 reverses actioned without changing seen. Unknown identities are ignored. Both
 operations publish replacement observations when state changes. Core retains the
 markers by identity across source observations until component disposal; no source
 write or publisher operation exists. Observation and marker operations reject use
-after disposal.
+after disposal. `items.setGroupImportance(groupId, importance)` sets a whole group's
+session-local importance by stable identity, independently of labels and markers.
+All groups default to medium; later items inherit their group's setting. Unknown
+groups and unchanged settings are ignored. It publishes immutable replacements and
+rejects use after disposal, like the marker operations. No settings are persisted.
 
 The operation-colocated source abstraction in local `core/` supplies observations;
-local `infrastructure/` implements the synthetic initial, empty, and live sources.
+local `infrastructure/` implements the synthetic preview sources, including varied
+receipt/tie data and delayed observations, never ranking policy.
 `src/composition.ts` explicitly selects the restricted fake factory and parses
 preview controls. Those controls are construction inputs, not item operations or
 a provider schema. Each construction is fresh and disposal cancels pending arrivals.
@@ -32,11 +38,11 @@ component-owned factory; do not expose provider types through the ordinary surfa
 
 `src/terminal/` drives that ordinary surface. It owns selection identity, reading
 position, Unicode display-width framing, responsive layout, and native renderer
-lifecycle, not business ordering, marker policy, or synthetic fixtures. Hide/show
+lifecycle, not business ordering, importance/marker policy, or synthetic fixtures. Hide/show
 is a presentation filter over complete observations, not a source mutation.
 Only deliberate navigation/reading calls `visit`; render, resize, arrival, and
-filter-driven replacement do not. Component-owned tests exercise the public
-observations and marker operations; host-owned composition tests exercise
+filter-driven replacement and importance changes do not. Component-owned tests exercise the public
+observations and importance/marker operations; host-owned composition tests exercise
 scenario selection and fresh-instance reset.
 The runtime publisher retains each workspace manifest and compiled output, preserving
 npm links without shipping component tests, source, or compilation metadata.

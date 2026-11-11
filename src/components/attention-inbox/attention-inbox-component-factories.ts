@@ -3,7 +3,7 @@ import { DefaultAttentionInbox } from "./core/attention-inbox.js";
 import { FakeAttentionInboxSource } from "./infrastructure/fake-attention-inbox-source.js";
 
 export interface CreateFakeAttentionInboxComponentOptions {
-  readonly scenario: "initial" | "empty" | "live";
+  readonly scenario: "initial" | "empty" | "live" | "importance";
 }
 
 export function createFakeAttentionInboxComponent(

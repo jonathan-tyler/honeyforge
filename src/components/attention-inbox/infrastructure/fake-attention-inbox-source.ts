@@ -52,6 +52,24 @@ const initialItems: readonly AttentionInboxItem[] = [
   },
 ];
 
+const importanceItems: readonly AttentionInboxItem[] = [
+  ...initialItems,
+  {
+    id: "review-2",
+    group: { id: "studio", label: "Design studio" },
+    kind: "review",
+    receivedAt: 2,
+    description: "Compare numeric receipt order with the other studio items.",
+  },
+  {
+    id: "notice-2",
+    group: { id: "garden", label: "庭園" },
+    kind: "notice",
+    receivedAt: 20,
+    description: "Equal receipt times use stable item identities.",
+  },
+];
+
 export class FakeAttentionInboxSource implements AttentionInboxSource {
   private readonly listeners = new Set<
     (items: readonly AttentionInboxItem[]) => void
@@ -60,8 +78,15 @@ export class FakeAttentionInboxSource implements AttentionInboxSource {
   private timer?: ReturnType<typeof setTimeout>;
   private disposed = false;
 
-  constructor(private readonly scenario: "initial" | "empty" | "live") {
-    this.items = scenario === "empty" ? [] : initialItems;
+  constructor(
+    private readonly scenario: "initial" | "empty" | "live" | "importance",
+  ) {
+    this.items =
+      scenario === "empty"
+        ? []
+        : scenario === "importance"
+          ? importanceItems
+          : initialItems;
   }
 
   observe(
@@ -74,24 +99,34 @@ export class FakeAttentionInboxSource implements AttentionInboxSource {
     this.listeners.add(listener);
     listener(this.items);
 
-    if (this.scenario === "live" && !this.timer) {
-      this.timer = setTimeout(() => {
-        this.items = [
-          ...this.items,
-          {
-            id: "arrival-1",
-            group: { id: "garden", label: "庭園" },
-            kind: "notice",
-            receivedAt: 50,
-            description: "A new synthetic item arrived while you were reading.",
-            source: "fake live feed",
-          },
-        ];
+    if (
+      (this.scenario === "live" || this.scenario === "importance") &&
+      !this.timer
+    ) {
+      this.timer = setTimeout(
+        () => {
+          this.items = [
+            ...this.items,
+            {
+              id: this.scenario === "importance" ? "arrival-2" : "arrival-1",
+              group:
+                this.scenario === "importance"
+                  ? { id: "studio", label: "Design studio" }
+                  : { id: "garden", label: "庭園" },
+              kind: "notice",
+              receivedAt: this.scenario === "importance" ? 1 : 50,
+              description:
+                "A new synthetic item arrived while you were reading.",
+              source: "fake live feed",
+            },
+          ];
 
-        for (const observer of this.listeners) {
-          observer(this.items);
-        }
-      }, 3000);
+          for (const observer of this.listeners) {
+            observer(this.items);
+          }
+        },
+        this.scenario === "importance" ? 10000 : 3000,
+      );
     }
 
     return () => {

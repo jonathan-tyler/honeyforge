@@ -153,6 +153,16 @@ def exercise(image: str, dev: str, workspace: str, exit_method: str, scenario: s
     def markers(frame: Screen) -> list[str]:
         return re.findall(r"^[> ] ❬ (\[[us][-A]\])", text(frame), re.MULTILINE)
 
+    def importance_order(frame: Screen, expected: list[str]) -> None:
+        rows = re.findall(r"^[> ] ❬ \[[us][-A]\] (.*?) ❭", text(frame), re.MULTILINE)
+
+        assert len(rows) == len(expected), frame
+
+        for row, prefix in zip(rows, expected, strict=True):
+            assert row.startswith(prefix), (prefix, row, frame)
+
+        assert len(set(frame["rightCaps"])) == 1, frame
+
     def read_complete(name: str) -> str:
         frame = capture(f"{name}-start", b"\rg")
         read_lines: dict[int, str] = {}
@@ -200,13 +210,85 @@ def exercise(image: str, dev: str, workspace: str, exit_method: str, scenario: s
         if scenario == "empty":
             assert "0 items" in text(initial) and "Inbox empty" in text(initial), initial
             assert "No item selected" in text(capture("empty-details", b"\r"))
-            empty_filtered = capture("empty-filter-and-actions", b"xfj\x1b")
+            empty_filtered = capture("empty-filter-and-actions", b"123xfj\x1b")
 
             assert "0 items" in text(empty_filtered) and "Inbox empty" in text(empty_filtered), empty_filtered
+        elif scenario == "importance":
+            assert "7 items" in text(initial) and "selected: review-2" in text(initial), initial
+            assert "1:high 2:medium 3:low" in text(initial), initial
+            importance_order(initial, [
+                "[medium] Design studio ≡ Compare", "[medium] Orchard ? Which",
+                "[medium] Orchard ◇ Approve", "[medium] 庭園 · Equal",
+                "[medium] Design studio ≡ Review", "[medium] Design studio ! Read",
+                "[medium] 庭園 · Café",
+            ])
+
+            low = capture("importance-wide-low-unvisited", b"3")
+
+            assert "selected: review-2" in text(low) and "Item: review-2" in text(low), low
+            assert "Group importance: low" in text(low) and "Seen: no | Actioned: no" in text(low), low
+            importance_order(low, [
+                "[medium] Orchard ? Which", "[medium] Orchard ◇ Approve",
+                "[medium] 庭園 · Equal", "[medium] 庭園 · Café",
+                "[low] Design studio ≡ Compare", "[low] Design studio ≡ Review",
+                "[low] Design studio ! Read",
+            ])
+
+            deadline = time.monotonic() + 20
+
+            while True:
+                arrived = capture("importance-late-low-group")
+
+                if "8 items" in text(arrived):
+                    break
+
+                assert time.monotonic() < deadline, arrived
+
+            assert "selected: review-2" in text(arrived) and "Item: review-2" in text(arrived), arrived
+            assert markers(arrived) == ["[u-]"] * 8, arrived
+            importance_order(arrived, [
+                "[medium] Orchard ? Which", "[medium] Orchard ◇ Approve",
+                "[medium] 庭園 · Equal", "[medium] 庭園 · Café",
+                "[low] Design studio · A new", "[low] Design studio ≡ Compare",
+                "[low] Design studio ≡ Review", "[low] Design studio ! Read",
+            ])
+
+            high = capture("importance-wide-high", b"1")
+
+            importance_order(high, [
+                "[high] Design studio · A new", "[high] Design studio ≡ Compare",
+                "[high] Design studio ≡ Review", "[high] Design studio ! Read",
+                "[medium] Orchard ? Which", "[medium] Orchard ◇ Approve",
+                "[medium] 庭園 · Equal", "[medium] 庭園 · Café",
+            ])
+            assert "selected: review-2" in text(high) and "Item: review-2" in text(high), high
+            assert markers(high) == ["[u-]"] * 8, high
+            medium = capture("importance-wide-medium", b"2")
+
+            importance_order(medium, [
+                "[medium] Design studio · A new", "[medium] Design studio ≡ Compare",
+                "[medium] Orchard ? Which", "[medium] Orchard ◇ Approve",
+                "[medium] 庭園 · Equal", "[medium] Design studio ≡ Review",
+                "[medium] Design studio ! Read", "[medium] 庭園 · Café",
+            ])
+            assert "selected: review-2" in text(medium) and "Item: review-2" in text(medium), medium
+            assert markers(medium) == ["[u-]"] * 8, medium
+            tiers = capture("importance-wide-three-tiers", b"1G3")
+
+            importance_order(tiers, [
+                "[high] Design studio · A new", "[high] Design studio ≡ Compare",
+                "[high] Design studio ≡ Review", "[high] Design studio ! Read",
+                "[medium] Orchard ? Which", "[medium] Orchard ◇ Approve",
+                "[low] 庭園 · Equal", "[low] 庭園 · Café",
+            ])
+            assert "selected: notice-1" in text(tiers) and "Item: notice-1" in text(tiers), tiers
+            assert markers(tiers) == ["[u-]"] * 7 + ["[s-]"], tiers
         else:
             assert "5 items" in text(initial) and "selected: question-1" in text(initial), initial
             assert len(initial["rightCaps"]) == 5 and len(set(initial["rightCaps"])) == 1, initial
             assert markers(initial) == ["[u-]"] * 5, initial
+            assert text(initial).count("[medium]") == 5, initial
+            assert "Group importance: medium" in text(initial), initial
             assert "x: actioned" in text(initial) and "f: hide/show" in text(initial), initial
 
             if exit_method == "q":
@@ -287,7 +369,49 @@ def exercise(image: str, dev: str, workspace: str, exit_method: str, scenario: s
         dimensions = command("podman", "inspect", "--format", "{{.State.Running}}", container)
         assert dimensions == "true"
 
-        if exit_method == "q":
+        if scenario == "importance":
+            assert "selected: notice-1" in text(resized) and "compact" in text(resized), resized
+            narrow = capture("importance-narrow-details", b"\r1")
+
+            assert "Item: notice-1" in text(narrow) and "Group importance: high" in text(narrow), narrow
+            assert "Café é" in text(narrow), narrow
+            hidden = capture("importance-narrow-hidden-replacement", b"3xf")
+
+            assert "selected: arrival-2" in text(hidden) and "Item: arrival-2" in text(hidden), hidden
+            assert "Group importance: high" in text(hidden) and "Seen: no | Actioned: no" in text(hidden), hidden
+            retained = capture("importance-narrow-hidden-reorder", b"3f\x1b")
+
+            assert "selected: arrival-2" in text(retained), retained
+            importance_order(retained, [
+                "[medium] Orchard ? Which", "[medium] Orchard ◇ Approve",
+                "[low] Design studio · A new", "[low] Design studio ≡ Compare",
+                "[low] 庭園 · Equal", "[low] Design studio ≡ Review",
+                "[low] Design studio ! Read", "[low] 庭園 · Café",
+            ])
+            assert markers(retained) == ["[u-]"] * 7 + ["[sA]"], retained
+            capture("importance-narrow-medium-retained", b"2f")
+
+            all_hidden = capture("importance-all-hidden-safe-keys", b"xxxxxxx123\r")
+
+            assert "0 items" in text(all_hidden) and "No item selected" in text(all_hidden), all_hidden
+            restored = capture("importance-filter-restored", b"\x1bf")
+
+            importance_order(restored, [
+                "[medium] Design studio · A new", "[medium] Design studio ≡ Compare",
+                "[medium] Orchard ? Which", "[medium] Orchard ◇ Approve",
+                "[medium] Design studio ≡ Review", "[medium] Design studio ! Read",
+                "[low] 庭園 · Equal", "[low] 庭園 · Café",
+            ])
+            assert markers(restored) == ["[uA]"] * 7 + ["[sA]"], restored
+            fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 140, 0, 0))
+            events.append({"resize": [140, 30]})
+            os.kill(process.pid, signal.SIGWINCH)
+            wide = capture("importance-wide-retained-after-resize")
+
+            assert "selected: arrival-2" in text(wide) and "Item: arrival-2" in text(wide), wide
+            assert "Group importance: medium" in text(wide) and "Seen: no | Actioned: yes" in text(wide), wide
+            assert markers(wide) == ["[uA]"] * 7 + ["[sA]"], wide
+        elif exit_method == "q":
             assert "compact" in text(resized) and "Item: question-1" not in text(resized), resized
             assert len(resized["rightCaps"]) == 5 and len(set(resized["rightCaps"])) == 1, resized
             assert markers(resized) == ["[s-]", "[s-]"] + ["[u-]"] * 3, resized
@@ -420,7 +544,7 @@ def main() -> None:
     dev = cast(str, args.dev_container)
     workspace = cast(str, args.workspace)
     identity = command("podman", "image", "inspect", "--format", "{{.Id}}", image)
-    results = [exercise(identity, dev, workspace, method, scenario) for method, scenario in (("q", "initial"), ("ctrl-c", "live"), ("SIGINT", "empty"), ("SIGTERM", "initial"))]
+    results = [exercise(identity, dev, workspace, method, scenario) for method, scenario in (("q", "initial"), ("q", "importance"), ("ctrl-c", "live"), ("SIGINT", "empty"), ("SIGTERM", "initial"))]
     from planning_runtime import exercise_planning
 
     planning = [exercise_planning(identity, dev, workspace, scenario, method) for scenario, method in (("initial", "q"), ("empty", "ctrl-c"), ("error", "SIGINT"), ("safe", "SIGTERM"))]
@@ -428,6 +552,7 @@ def main() -> None:
     output.mkdir(parents=True, exist_ok=True)
     (output / "runtime-terminal.json").write_text(json.dumps({"image": identity, "results": results, "planning": planning}, indent=2) + "\n")
     print(f"Runtime inbox deliberate seen/actioned reversal/filter/selected/all-hidden/reset, 140x30 → 64x18 → 140x30, Unicode cap alignment, complete keyboard reading, stable arrival selection, q/Ctrl+C/SIGINT/SIGTERM restoration and artifact exclusions passed: {identity}")
+    print("Group importance keyboard high/medium/low, tier/receipt/identity order, existing/late group scope, automatic-move markers, selected details, filtering, both layouts/resize, and fresh medium reset passed.")
     print("Planning hierarchy/status, keyboard outline/full reading, Unicode/resize/stable scoped identity, empty/error/safe text, one read-only data mount and terminal/source restoration passed.")
 
 
