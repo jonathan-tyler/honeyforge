@@ -394,7 +394,9 @@ def exercise(image: str, dev: str, workspace: str, exit_method: str, scenario: s
             all_hidden = capture("importance-all-hidden-safe-keys", b"xxxxxxx123\r")
 
             assert "0 items" in text(all_hidden) and "No item selected" in text(all_hidden), all_hidden
-            restored = capture("importance-filter-restored", b"\x1bf")
+            capture("importance-all-hidden-back", b"\x1b")
+
+            restored = capture("importance-filter-restored", b"f")
 
             importance_order(restored, [
                 "[medium] Design studio · A new", "[medium] Design studio ≡ Compare",
