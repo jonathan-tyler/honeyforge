@@ -5,95 +5,120 @@ import { compilerConfig, projects, within } from "./workspaces.mjs";
 export function checkGraph(root) {
   const workspace = projects(root);
   const errors = [];
-  const host = compilerConfig(path.join(workspace.root, "tsconfig.json"));
+  const solution = compilerConfig(path.join(workspace.root, "tsconfig.json"));
+  const packages = [...workspace.components, ...workspace.apps];
   const byName = new Map(
-    workspace.components.map((component) => [
-      component.manifest.name,
-      component,
-    ]),
+    packages.map((component) => [component.manifest.name, component]),
   );
   const rootReferences = new Set(
-    (host.projectReferences ?? []).map((reference) =>
+    (solution.projectReferences ?? []).map((reference) =>
       path.resolve(reference.path),
     ),
   );
 
   if (
     JSON.stringify(workspace.manifest.workspaces) !==
-    JSON.stringify(["src/components/*"])
+    JSON.stringify(["apps/*", "components/*"])
   ) {
-    errors.push("Workspace ownership must be src/components/*");
+    errors.push("Workspace ownership must be apps/* and components/*");
   }
 
-  if (rootReferences.size !== workspace.components.length) {
-    errors.push("Host project references must match component workspaces");
+  if (
+    solution.fileNames.length !== 0 ||
+    rootReferences.size !== packages.length ||
+    packages.some(({ folder }) => !rootReferences.has(folder))
+  ) {
+    errors.push(
+      "Root orchestration must compile no source and reference every workspace",
+    );
+  }
+
+  if (Object.keys(workspace.manifest.dependencies ?? {}).length !== 0) {
+    errors.push(
+      "Runtime dependencies belong to app/component manifests, not root orchestration",
+    );
   }
 
   const graph = new Map();
 
-  for (const component of workspace.components) {
+  for (const component of packages) {
     const { manifest, capability, folder } = component;
     const config = compilerConfig(path.join(folder, "tsconfig.json"));
-    const tests = compilerConfig(path.join(folder, "tsconfig.tests.json"));
+    const isComponent = workspace.components.includes(component);
 
-    if (
-      !tests.projectReferences?.some(
-        (reference) => path.resolve(reference.path) === folder,
-      ) ||
-      tests.fileNames.some(
-        (file) => !within(file, path.join(folder, "tests")),
-      ) ||
-      !within(tests.options.outDir ?? folder, path.join(folder, "tests"))
-    ) {
-      errors.push(
-        `${capability}: tests must reference production and own separate test compilation/output`,
-      );
-    }
-    const expectedExports = {
-      ".": {
-        types: `./dist/${capability}-component.d.ts`,
-        import: `./dist/${capability}-component.js`,
-      },
-      "./component-factories": {
-        types: `./dist/${capability}-component-factories.d.ts`,
-        import: `./dist/${capability}-component-factories.js`,
-      },
-    };
+    if (isComponent) {
+      const tests = compilerConfig(path.join(folder, "tsconfig.tests.json"));
 
-    if (
-      manifest.name !== `@honeyforge/${capability}` ||
-      !manifest.private ||
-      manifest.type !== "module" ||
-      JSON.stringify(manifest.exports) !== JSON.stringify(expectedExports)
-    ) {
-      errors.push(
-        `${capability}: invalid component identity or explicit exports`,
-      );
-    }
+      if (
+        !tests.projectReferences?.some(
+          (reference) => path.resolve(reference.path) === folder,
+        ) ||
+        tests.fileNames.some(
+          (file) => !within(file, path.join(folder, "tests")),
+        ) ||
+        !within(tests.options.outDir ?? folder, path.join(folder, "tests"))
+      ) {
+        errors.push(
+          `${capability}: tests must reference production and own separate test compilation/output`,
+        );
+      }
 
-    if (
+      const expectedExports = {
+        ".": {
+          types: `./dist/${capability}-component.d.ts`,
+          import: `./dist/${capability}-component.js`,
+        },
+        "./component-factories": {
+          types: `./dist/${capability}-component-factories.d.ts`,
+          import: `./dist/${capability}-component-factories.js`,
+        },
+      };
+
+      if (
+        manifest.name !== `@honeyforge/${capability}` ||
+        !manifest.private ||
+        manifest.type !== "module" ||
+        JSON.stringify(manifest.exports) !== JSON.stringify(expectedExports)
+      ) {
+        errors.push(
+          `${capability}: invalid component identity or explicit exports`,
+        );
+      }
+
+      if (
+        !config.options.composite ||
+        !config.options.declaration ||
+        config.options.rootDir !== folder ||
+        config.options.outDir !== path.join(folder, "dist") ||
+        config.fileNames.some(
+          (file) =>
+            within(file, path.join(folder, "tests")) ||
+            within(file, path.join(folder, "src")),
+        )
+      ) {
+        errors.push(
+          `${capability}: component compilation must own root/core/infrastructure, excluding tests and package-local src`,
+        );
+      }
+    } else if (
       !config.options.composite ||
-      !config.options.declaration ||
-      config.options.rootDir !== folder ||
+      config.options.rootDir !== path.join(folder, "src") ||
       config.options.outDir !== path.join(folder, "dist") ||
-      config.fileNames.some(
-        (file) =>
-          within(file, path.join(folder, "tests")) ||
-          within(file, path.join(folder, "src")),
+      config.fileNames.some((file) => !within(file, path.join(folder, "src")))
+    ) {
+      errors.push(
+        `${capability}: app compilation must own only its src and dist`,
+      );
+    }
+
+    if (
+      packages.some(
+        (other) =>
+          other !== component &&
+          config.fileNames.some((file) => within(file, other.folder)),
       )
     ) {
-      errors.push(
-        `${capability}: component compilation must own root/core/infrastructure, excluding tests and package-local src`,
-      );
-    }
-
-    if (
-      !rootReferences.has(folder) ||
-      host.fileNames.some((file) => within(file, folder))
-    ) {
-      errors.push(
-        `${capability}: host and component compilation must be disjoint and referenced`,
-      );
+      errors.push(`${capability}: workspace compilation must be disjoint`);
     }
 
     const dependencies = Object.keys({
@@ -110,6 +135,8 @@ export function checkGraph(root) {
     for (const name of edges) {
       if (!byName.has(name)) {
         errors.push(`${capability}: unknown workspace dependency ${name}`);
+      } else if (workspace.apps.includes(byName.get(name))) {
+        errors.push(`${capability}: apps are not component dependencies`);
       }
     }
 
@@ -128,12 +155,6 @@ export function checkGraph(root) {
     ) {
       errors.push(
         `${capability}: manifest dependencies and project references disagree`,
-      );
-    }
-
-    if (!workspace.manifest.dependencies?.[manifest.name]) {
-      errors.push(
-        `Host must declare dependency on referenced component ${manifest.name}`,
       );
     }
   }

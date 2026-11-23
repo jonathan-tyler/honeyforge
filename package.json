@@ -10,7 +10,8 @@
   },
   "packageManager": "npm@11.20.0",
   "workspaces": [
-    "src/components/*"
+    "apps/*",
+    "components/*"
   ],
   "scripts": {
     "build": "tsc --build && npm run check:architecture",
@@ -18,19 +19,13 @@
     "lint": "eslint . && pyright",
     "format:check": "prettier --check .",
     "format": "prettier --write .",
-    "test": "npm run test:components && node --test tests/composition/*.test.mjs architecture/tests/*.test.mjs",
-    "test:components": "tsc --build src/components/attention-inbox/tsconfig.tests.json src/components/planning-overview/tsconfig.tests.json && node --test src/components/*/tests/dist/*.test.js",
-    "check:architecture": "eslint src && node architecture/graph-check.mjs",
-    "start": "node --experimental-ffi dist/main.js",
+    "test": "npm run test:components && node --test apps/honeyforge-tui/tests/*.test.mjs architecture/tests/*.test.mjs",
+    "test:components": "tsc --build components/attention-inbox-client/tsconfig.tests.json components/planning-overview/tsconfig.tests.json && node --test components/*/tests/dist/*.test.js",
+    "check:architecture": "eslint apps components && node architecture/graph-check.mjs",
+    "start": "npm start --workspace @honeyforge/honeyforge-tui --",
     "test:lsp": "node .devcontainer/lsp-smoke.mjs",
     "check:licenses": "node licensing/inventory.mjs --check",
     "verify": "npm run build && npm run typecheck && npm run lint && npm run format:check && npm test && npm run check:architecture && npm run test:lsp && npm run check:licenses"
-  },
-  "dependencies": {
-    "@honeyforge/attention-inbox": "0.1.0",
-    "@honeyforge/planning-overview": "0.1.0",
-    "@opentui/core": "0.8.3",
-    "string-width": "7.2.0"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

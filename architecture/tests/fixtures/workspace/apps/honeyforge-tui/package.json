@@ -1,0 +1,8 @@
+{
+  "name": "@honeyforge/honeyforge-tui",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@honeyforge/sample": "0.0.0"
+  }
+}

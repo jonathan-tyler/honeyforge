@@ -1,10 +1,8 @@
 {
-  "extends": "./tsconfig.base.json",
-  "compilerOptions": { "rootDir": "src", "outDir": "dist" },
-  "include": ["src/*.ts", "src/terminal/**/*.ts"],
-  "exclude": ["src/components", "dist", "node_modules"],
+  "files": [],
   "references": [
-    { "path": "src/components/attention-inbox" },
-    { "path": "src/components/planning-overview" }
+    { "path": "components/attention-inbox-client" },
+    { "path": "components/planning-overview" },
+    { "path": "apps/honeyforge-tui" }
   ]
 }

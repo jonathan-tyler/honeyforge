@@ -1,1 +1,2 @@
-export const sample = import("../components/sample/infrastructure/concrete.js");
+export const sample =
+  import("../../../../components/sample/infrastructure/concrete.js");

@@ -43,8 +43,11 @@ const boundaries = ESLintUtils.RuleCreator(
     const owner = (file) =>
       workspace.components.find((component) => within(file, component.folder));
     const current = owner(filename);
+    const app = workspace.apps.find((candidate) =>
+      within(filename, candidate.folder),
+    );
     const composition =
-      filename === path.join(workspace.root, "src/composition.ts");
+      app && filename === path.join(app.folder, "src/composition.ts");
 
     function inspect(source, node) {
       if (typeof source !== "string") {
@@ -77,7 +80,9 @@ const boundaries = ESLintUtils.RuleCreator(
         inCore &&
         (within(target, path.join(current.folder, "infrastructure")) ||
           target.includes("-component-factories.") ||
-          (within(target, path.join(workspace.root, "src")) && !provider) ||
+          workspace.apps.some((candidate) =>
+            within(target, candidate.folder),
+          ) ||
           (provider && within(target, path.join(provider.folder, "tests"))))
       ) {
         context.report({ node, messageId: "direction" });
@@ -93,6 +98,14 @@ const boundaries = ESLintUtils.RuleCreator(
         return;
       }
 
+      if (
+        current &&
+        workspace.apps.some((candidate) => within(target, candidate.folder))
+      ) {
+        context.report({ node, messageId: "direction" });
+        return;
+      }
+
       if (!provider || provider === current) {
         return;
       }
@@ -104,7 +117,8 @@ const boundaries = ESLintUtils.RuleCreator(
         path.join(provider.folder, `${stem}.ts`),
         path.join(provider.folder, `dist/${stem}.d.ts`),
       ];
-      const consumerManifest = current?.manifest ?? workspace.manifest;
+      const consumerManifest =
+        current?.manifest ?? app?.manifest ?? workspace.manifest;
       const declared = {
         ...consumerManifest.dependencies,
         ...consumerManifest.peerDependencies,

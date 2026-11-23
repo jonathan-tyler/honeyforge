@@ -1,17 +1,7 @@
 {
-  "compilerOptions": {
-    "target": "ES2023",
-    "module": "NodeNext",
-    "moduleResolution": "NodeNext",
-    "strict": true,
-    "composite": true,
-    "rootDir": "src",
-    "outDir": "dist",
-    "paths": {
-      "@honeyforge/sample/*": ["./src/components/sample/*"],
-      "#concrete": ["./src/components/sample/infrastructure/concrete.ts"]
-    }
-  },
-  "include": ["src/*.ts", "src/terminal/**/*.ts"],
-  "references": [{ "path": "src/components/sample" }]
+  "files": [],
+  "references": [
+    { "path": "components/sample" },
+    { "path": "apps/honeyforge-tui" }
+  ]
 }

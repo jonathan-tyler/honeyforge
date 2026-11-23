@@ -1,0 +1,21 @@
+{
+  "name": "@honeyforge/planning-overview",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "imports": {
+    "#core/*": "./dist/core/*.js",
+    "#infrastructure/*": "./dist/infrastructure/*.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/planning-overview-component.d.ts",
+      "import": "./dist/planning-overview-component.js"
+    },
+    "./component-factories": {
+      "types": "./dist/planning-overview-component-factories.d.ts",
+      "import": "./dist/planning-overview-component-factories.js"
+    }
+  }
+}

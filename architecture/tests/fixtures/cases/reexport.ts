@@ -1,1 +1,1 @@
-export * from "../components/sample/infrastructure/concrete.js";
+export * from "../../../../components/sample/infrastructure/concrete.js";

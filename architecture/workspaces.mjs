@@ -8,25 +8,34 @@ export function json(filename) {
 
 export function projects(root) {
   const physicalRoot = realpathSync(root);
-  const directory = path.join(physicalRoot, "src/components");
-  const components = existsSync(directory)
-    ? readdirSync(directory, { withFileTypes: true })
-        .filter((entry) => entry.isDirectory())
-        .map((entry) => {
-          const folder = realpathSync(path.join(directory, entry.name));
 
-          return {
-            folder,
-            capability: entry.name,
-            manifest: json(path.join(folder, "package.json")),
-          };
-        })
-    : [];
+  function packages(kind) {
+    const directory = path.join(physicalRoot, kind);
+
+    return existsSync(directory)
+      ? readdirSync(directory, { withFileTypes: true })
+          .filter(
+            (entry) =>
+              entry.isDirectory() &&
+              existsSync(path.join(directory, entry.name, "package.json")),
+          )
+          .map((entry) => {
+            const folder = realpathSync(path.join(directory, entry.name));
+
+            return {
+              folder,
+              capability: entry.name,
+              manifest: json(path.join(folder, "package.json")),
+            };
+          })
+      : [];
+  }
 
   return {
     root: physicalRoot,
     manifest: json(path.join(root, "package.json")),
-    components,
+    components: packages("components"),
+    apps: packages("apps"),
   };
 }
 

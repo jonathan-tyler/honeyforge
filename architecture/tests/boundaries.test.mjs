@@ -26,13 +26,13 @@ async function workspace(t) {
   await cp(fixture, root, { recursive: true });
   await mkdir(path.join(root, "node_modules/@honeyforge"), { recursive: true });
   await symlink(
-    path.join(root, "src/components/sample"),
+    path.join(root, "components/sample"),
     path.join(root, "node_modules/@honeyforge/sample"),
   );
   execFileSync(process.execPath, [
     path.resolve("node_modules/typescript/bin/tsc"),
     "--build",
-    path.join(root, "src/components/sample/tsconfig.json"),
+    path.join(root, "components/sample/tsconfig.json"),
   ]);
 
   return root;
@@ -66,14 +66,20 @@ async function lint(root, filename, project = "./tsconfig.lint.json") {
 test("public imports and composition satisfy both architecture authorities", async (t) => {
   const root = await workspace(t);
 
-  assert.deepEqual(await lint(root, "src/composition.ts"), []);
-  assert.deepEqual(await lint(root, "src/terminal/valid.ts"), []);
   assert.deepEqual(
-    await lint(root, "src/components/sample/sample-component.ts"),
+    await lint(root, "apps/honeyforge-tui/src/composition.ts"),
     [],
   );
   assert.deepEqual(
-    await lint(root, "src/components/sample/sample-component-factories.ts"),
+    await lint(root, "apps/honeyforge-tui/src/terminal/valid.ts"),
+    [],
+  );
+  assert.deepEqual(
+    await lint(root, "components/sample/sample-component.ts"),
+    [],
+  );
+  assert.deepEqual(
+    await lint(root, "components/sample/sample-component-factories.ts"),
     [],
   );
   assert.deepEqual(checkGraph(root), []);
@@ -98,11 +104,27 @@ for (const name of [
       "utf8",
     );
 
-    await writeFile(path.join(root, "src/terminal/invalid.ts"), source);
-    const messages = await lint(root, "src/terminal/invalid.ts");
+    await writeFile(
+      path.join(root, "apps/honeyforge-tui/src/terminal/invalid.ts"),
+      source,
+    );
+    const messages = await lint(
+      root,
+      "apps/honeyforge-tui/src/terminal/invalid.ts",
+    );
+    const expected =
+      name === "unresolved"
+        ? "unresolved"
+        : name === "computed"
+          ? "computed"
+          : "import";
 
     assert.ok(
-      messages.some((message) => message.ruleId === "ownership/boundaries"),
+      messages.some(
+        (message) =>
+          message.ruleId === "ownership/boundaries" &&
+          message.messageId === expected,
+      ),
       JSON.stringify(messages),
     );
   });
@@ -111,12 +133,12 @@ for (const name of [
 test("core cannot import concrete infrastructure even through an alias", async (t) => {
   const root = await workspace(t);
   await writeFile(
-    path.join(root, "src/components/sample/core/invalid.ts"),
+    path.join(root, "components/sample/core/invalid.ts"),
     await readFile("architecture/tests/fixtures/cases/alias-type.ts"),
   );
 
   assert.ok(
-    (await lint(root, "src/components/sample/core/invalid.ts")).some(
+    (await lint(root, "components/sample/core/invalid.ts")).some(
       (message) => message.messageId === "direction",
     ),
   );
@@ -126,12 +148,12 @@ for (const name of ["barrel", "inferred", "nested", "array-exposure"]) {
   test(`public surface rejects ${name} implementation exposure`, async (t) => {
     const root = await workspace(t);
     await writeFile(
-      path.join(root, "src/components/sample/sample-component.ts"),
+      path.join(root, "components/sample/sample-component.ts"),
       await readFile(`architecture/tests/fixtures/cases/${name}.ts`),
     );
 
     assert.ok(
-      (await lint(root, "src/components/sample/sample-component.ts")).some(
+      (await lint(root, "components/sample/sample-component.ts")).some(
         (message) => message.messageId === "surface",
       ),
     );
@@ -142,18 +164,18 @@ test("public readonly observations terminate with workspace-installed library ty
   const root = await workspace(t);
 
   await writeFile(
-    path.join(root, "src/components/sample/sample-component.ts"),
+    path.join(root, "components/sample/sample-component.ts"),
     await readFile("architecture/tests/fixtures/cases/observations.ts"),
   );
   assert.deepEqual(
-    await lint(root, "src/components/sample/sample-component.ts"),
+    await lint(root, "components/sample/sample-component.ts"),
     [],
   );
   assert.deepEqual(
     await lint(
       path.resolve("."),
-      "src/components/attention-inbox/attention-inbox-component.ts",
-      "./src/components/attention-inbox/tsconfig.json",
+      "components/attention-inbox-client/attention-inbox-client-component.ts",
+      "./components/attention-inbox-client/tsconfig.json",
     ),
     [],
   );
@@ -161,7 +183,7 @@ test("public readonly observations terminate with workspace-installed library ty
 
 test("manifest authority rejects undeclared package edges and cycles", async (t) => {
   const root = await workspace(t);
-  const manifestPath = path.join(root, "src/components/sample/package.json");
+  const manifestPath = path.join(root, "components/sample/package.json");
   const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
   manifest.dependencies = { "@honeyforge/absent": "0.0.0" };
 
@@ -173,4 +195,46 @@ test("manifest authority rejects undeclared package edges and cycles", async (t)
   manifest.dependencies = { "@honeyforge/sample": "0.0.0" };
   await writeFile(manifestPath, JSON.stringify(manifest));
   assert.ok(checkGraph(root).some((message) => message.includes("cycle")));
+});
+
+test("app dependencies must agree with its project references", async (t) => {
+  const root = await workspace(t);
+  const manifestPath = path.join(root, "apps/honeyforge-tui/package.json");
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+
+  manifest.dependencies = {};
+  await writeFile(manifestPath, JSON.stringify(manifest));
+  assert.ok(
+    checkGraph(root).some((message) =>
+      message.includes("manifest dependencies and project references disagree"),
+    ),
+  );
+});
+
+test("root orchestration must not double-include workspace source", async (t) => {
+  const root = await workspace(t);
+  const configPath = path.join(root, "tsconfig.json");
+  const config = JSON.parse(await readFile(configPath, "utf8"));
+
+  config.include = ["components/**/*.ts"];
+  await writeFile(configPath, JSON.stringify(config));
+  assert.ok(
+    checkGraph(root).some((message) =>
+      message.includes("Root orchestration must compile no source"),
+    ),
+  );
+});
+
+test("component core cannot depend on an app through a filesystem path", async (t) => {
+  const root = await workspace(t);
+
+  await writeFile(
+    path.join(root, "components/sample/core/invalid.ts"),
+    'export { name } from "../../../apps/honeyforge-tui/src/terminal/valid.js";',
+  );
+  assert.ok(
+    (await lint(root, "components/sample/core/invalid.ts")).some(
+      (message) => message.messageId === "direction",
+    ),
+  );
 });

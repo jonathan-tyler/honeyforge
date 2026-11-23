@@ -1,7 +1,7 @@
 {
   "include": [
     "container/tests/runtime_smoke.py",
-    "container/tests/planning_runtime.py"
+    "apps/honeyforge-tui/tests/terminal_smoke.py"
   ],
   "typeCheckingMode": "strict",
   "pythonVersion": "3.14",

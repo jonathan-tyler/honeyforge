@@ -1,5 +1,5 @@
 {
-  "extends": "./tsconfig.json",
-  "include": ["src/**/*.ts"],
+  "extends": "./tsconfig.options.json",
+  "include": ["apps/**/*.ts", "components/**/*.ts"],
   "references": []
 }

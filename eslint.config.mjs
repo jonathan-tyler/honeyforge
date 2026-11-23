@@ -30,10 +30,10 @@ export default [
   },
   ...tseslint.configs.recommendedTypeChecked.map((config) => ({
     ...config,
-    files: ["src/**/*.ts"],
+    files: ["apps/**/*.ts", "components/**/*.ts"],
   })),
   {
-    files: ["src/**/*.ts"],
+    files: ["apps/**/*.ts", "components/**/*.ts"],
     languageOptions: {
       parserOptions: {
         projectService: true,
@@ -44,11 +44,11 @@ export default [
     rules: { "ownership/boundaries": ["error", { root: import.meta.dirname }] },
   },
   {
-    files: ["src/components/*/tests/**/*.ts"],
+    files: ["components/*/tests/**/*.ts"],
     languageOptions: {
       parserOptions: {
         projectService: false,
-        project: ["./src/components/*/tsconfig.tests.json"],
+        project: ["./components/*/tsconfig.tests.json"],
       },
     },
   },

@@ -1,2 +1,2 @@
-import sample = require("../components/sample/infrastructure/concrete.js");
+import sample = require("../../../../components/sample/infrastructure/concrete.js");
 export { sample };

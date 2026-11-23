@@ -110,12 +110,12 @@ function request(method, params) {
   });
 }
 
-function diagnostics(predicate) {
+function diagnostics(predicate, targetUri = uri) {
   return waitFor((resolve) => {
     const listener = (message) => {
       if (
         message.method === "textDocument/publishDiagnostics" &&
-        message.params.uri === uri &&
+        message.params.uri === targetUri &&
         predicate(message.params.diagnostics)
       ) {
         listeners.delete(listener);
@@ -167,6 +167,46 @@ try {
     },
   });
   console.log("LSP correction:", JSON.stringify(await cleared));
+
+  const appFile = path.resolve("apps/honeyforge-tui/src/composition.ts");
+  const appUri = pathToFileURL(appFile).href;
+  const appDiagnostics = diagnostics((items) => items.length === 0, appUri);
+
+  send({
+    method: "textDocument/didOpen",
+    params: {
+      textDocument: {
+        uri: appUri,
+        languageId: "typescript",
+        version: 1,
+        text: await readFile(appFile, "utf8"),
+      },
+    },
+  });
+  await appDiagnostics;
+
+  const definitions = await request("textDocument/definition", {
+    textDocument: { uri: appUri },
+    position: { line: 0, character: 12 },
+  });
+
+  assert.ok(
+    definitions.some(
+      (location) =>
+        location.uri.includes(
+          "components/attention-inbox-client/attention-inbox-client-component-factories.ts",
+        ) ||
+        location.uri.includes(
+          "components/attention-inbox-client/dist/attention-inbox-client-component-factories.d.ts",
+        ),
+    ),
+    JSON.stringify(definitions),
+  );
+  console.log(
+    "LSP relocated app → workspace factory definition:",
+    JSON.stringify(definitions),
+  );
+
   await request("shutdown", null);
   send({ method: "exit" });
   const outcome = await Promise.race([
