@@ -89,6 +89,10 @@ def artifacts(container: str) -> None:
     names: set[str] = set()
     sources = cast(list[dict[str, str]], json.loads(Path("licensing/sources.json").read_text()))
     expected = {f"app/licensing/sources/{source['name']}": source["sha256"] for source in sources}
+    additions = cast(dict[str, object], json.loads(Path("licensing/runtime-additions.json").read_text()))
+    runtime_files = cast(list[dict[str, str]], additions["files"])
+
+    expected.update({entry["path"].lstrip("/"): entry["sha256"] for entry in runtime_files})
     hashes: dict[str, str] = {}
 
     try:
@@ -145,7 +149,8 @@ def artifacts(container: str) -> None:
 
     for name in names:
         parts = Path(name).parts
-        assert not any(part in {".git", "tests"} for part in parts), name
+        assert not any(part in {".git", "tests", "testing"} for part in parts), name
+        assert not name.startswith("app/node_modules/@opentui/core/testing."), name
         assert not any(parts[index - 1] == "node_modules" and part in {"typescript", "typescript-language-server", "eslint", "pyright", "@xterm"} for index, part in enumerate(parts) if index > 0), name
         assert not name.endswith((".tsbuildinfo", ".test.js")), name
         assert not (name.startswith(("app/apps/", "app/components/")) and ("src" in parts or name.endswith(".ts") and not name.endswith(".d.ts"))), name
@@ -154,7 +159,7 @@ def artifacts(container: str) -> None:
 
     output = Path("tests/output")
     output.mkdir(parents=True, exist_ok=True)
-    (output / "runtime-artifact.json").write_text(json.dumps({"container": container, "entries": sorted(names), "sourceHashes": hashes}, indent=2) + "\n")
+    (output / "runtime-artifact.json").write_text(json.dumps({"container": container, "entries": sorted(names), "verifiedHashes": hashes}, indent=2) + "\n")
 
 
 def exercise(image: str, dev: str, workspace: str, exit_method: str, scenario: str | None) -> dict[str, object]:

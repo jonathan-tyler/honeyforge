@@ -46,6 +46,22 @@ for (const executable of ["tsc", "tsserver"]) {
   );
 }
 
+// The upstream distribution includes test declarations and a test-only entrypoint.
+for (const resource of [
+  "tests",
+  "testing",
+  "testing.js",
+  "testing.js.map",
+  "testing.bun.js",
+  "testing.bun.js.map",
+  "testing.d.ts",
+]) {
+  await rm(`${destination}/node_modules/@opentui/core/${resource}`, {
+    recursive: true,
+    force: true,
+  });
+}
+
 await rm(`${destination}/package-lock.json`);
 
 for (const filename of ["LICENSE.md", "THIRD_PARTY_NOTICES.md"]) {

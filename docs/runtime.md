@@ -17,8 +17,8 @@ Inside development, `npm run publish:runtime` restores production dependencies i
 `output/runtime/`, retaining compiled app/component workspace paths, native assets,
 notices, and checksum-verified corresponding sources. It does not copy source,
 tests, reservations, or development tooling. The compiler-only TypeScript peer is
-removed after restoration; the required `web-tree-sitter` peer and grammar assets
-remain. The image starts
+removed after restoration, along with OpenTUI's test payloads; the required
+`web-tree-sitter` peer, runtime libraries, and grammar assets remain. The image starts
 `/app/apps/honeyforge-tui/dist/main.js` directly with Node's FFI switch.
 
 On the host, build the independent runtime with an isolated local tag:

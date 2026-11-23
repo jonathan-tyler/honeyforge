@@ -16,7 +16,10 @@ const packages = Object.entries(lock.packages)
     integrity: item.integrity,
     license: item.license ?? "UNRESOLVED",
     attribution: `Retain the upstream copyright and license files in ${location}.`,
-    materialModifications: "None",
+    materialModifications:
+      location === "node_modules/@opentui/core"
+        ? "Test payloads omitted from runtime packaging; library and asset bytes unchanged"
+        : "None",
     inclusion: item.dev
       ? "Development only"
       : location === "node_modules/@opentui/core/node_modules/typescript"

@@ -11,10 +11,10 @@ exact version, registry origin, integrity, affected path, license, attribution l
 inclusion, and modifications. Regenerate inside development with
 `node licensing/inventory.mjs` after changing the lockfile; review new permissions.
 
-The runtime retains complete runtime dependency directories, including original
-copyright/license files and assets. Development packages and the compiler-only
-TypeScript peer of `bun-ffi-structs` are not copied into it.
-Nothing in those packages has been materially modified.
+The runtime retains runtime dependency libraries, original copyright/license files,
+and assets. Development packages, OpenTUI's test declarations/test-only entrypoint,
+and the compiler-only TypeScript peer of `bun-ffi-structs` are omitted from packaging.
+Retained library and asset bytes are unchanged; the inventory records these omissions.
 
 The terminal directly uses `string-width` (MIT, Copyright Sindre Sorhus), from
 <https://github.com/sindresorhus/string-width>, for display-cell measurement.

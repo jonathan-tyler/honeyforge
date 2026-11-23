@@ -196,7 +196,7 @@
       "integrity": "sha512-6Ng2jyiZZhGUTNbF8wXmjztihdGdx7uZq8O5bBgG/2XaCANw/BJgSxYb/nVFtorzShE9JcjszRhzh8XNxQ3yuA==",
       "license": "MIT",
       "attribution": "Retain the upstream copyright and license files in node_modules/@opentui/core.",
-      "materialModifications": "None",
+      "materialModifications": "Test payloads omitted from runtime packaging; library and asset bytes unchanged",
       "inclusion": "Production dependency; platform selection applies"
     },
     {
