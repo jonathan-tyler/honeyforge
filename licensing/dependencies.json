@@ -307,7 +307,7 @@
       "license": "Apache-2.0",
       "attribution": "Retain the upstream copyright and license files in node_modules/@opentui/core/node_modules/typescript.",
       "materialModifications": "None",
-      "inclusion": "Production dependency; platform selection applies"
+      "inclusion": "Compiler-only peer; excluded from runtime"
     },
     {
       "name": "@types/esrecurse",

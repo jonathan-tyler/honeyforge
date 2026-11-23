@@ -29,6 +29,23 @@ execFileSync("npm", ["ci", "--omit=dev", "--include=optional"], {
   cwd: destination,
   stdio: "inherit",
 });
+
+// bun-ffi-structs requests a compiler peer, but its compiled runtime does not load it.
+// Keep other peers (including web-tree-sitter) and all OpenTUI grammar assets intact.
+await rm(`${destination}/node_modules/@opentui/core/node_modules/typescript`, {
+  recursive: true,
+  force: true,
+});
+
+for (const executable of ["tsc", "tsserver"]) {
+  await rm(
+    `${destination}/node_modules/@opentui/core/node_modules/.bin/${executable}`,
+    {
+      force: true,
+    },
+  );
+}
+
 await rm(`${destination}/package-lock.json`);
 
 for (const filename of ["LICENSE.md", "THIRD_PARTY_NOTICES.md"]) {

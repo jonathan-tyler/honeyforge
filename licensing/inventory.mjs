@@ -19,9 +19,11 @@ const packages = Object.entries(lock.packages)
     materialModifications: "None",
     inclusion: item.dev
       ? "Development only"
-      : item.os && (!item.os.includes("linux") || !item.cpu?.includes("x64"))
-        ? "Locked optional distribution; excluded from linux/amd64 runtime"
-        : "Production dependency; platform selection applies",
+      : location === "node_modules/@opentui/core/node_modules/typescript"
+        ? "Compiler-only peer; excluded from runtime"
+        : item.os && (!item.os.includes("linux") || !item.cpu?.includes("x64"))
+          ? "Locked optional distribution; excluded from linux/amd64 runtime"
+          : "Production dependency; platform selection applies",
   }));
 
 if (packages.some((item) => item.license === "UNRESOLVED")) {

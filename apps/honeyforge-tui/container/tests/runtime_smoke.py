@@ -145,7 +145,8 @@ def artifacts(container: str) -> None:
 
     for name in names:
         parts = Path(name).parts
-        assert not any(part in {".git", "tests", "typescript", "typescript-language-server", "eslint", "pyright", "@xterm"} for part in parts), name
+        assert not any(part in {".git", "tests"} for part in parts), name
+        assert not any(parts[index - 1] == "node_modules" and part in {"typescript", "typescript-language-server", "eslint", "pyright", "@xterm"} for index, part in enumerate(parts) if index > 0), name
         assert not name.endswith((".tsbuildinfo", ".test.js")), name
         assert not (name.startswith(("app/apps/", "app/components/")) and ("src" in parts or name.endswith(".ts") and not name.endswith(".d.ts"))), name
         assert not (parts[-1] in {"git", "tsc", "tsserver", "typescript-language-server"} and any(part in {"bin", ".bin", "sbin"} for part in parts)), name

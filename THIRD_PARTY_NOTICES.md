@@ -11,8 +11,9 @@ exact version, registry origin, integrity, affected path, license, attribution l
 inclusion, and modifications. Regenerate inside development with
 `node licensing/inventory.mjs` after changing the lockfile; review new permissions.
 
-The runtime retains complete production package directories, including original
-copyright/license files and assets. Development packages are not copied into it.
+The runtime retains complete runtime dependency directories, including original
+copyright/license files and assets. Development packages and the compiler-only
+TypeScript peer of `bun-ffi-structs` are not copied into it.
 Nothing in those packages has been materially modified.
 
 The terminal directly uses `string-width` (MIT, Copyright Sindre Sorhus), from
