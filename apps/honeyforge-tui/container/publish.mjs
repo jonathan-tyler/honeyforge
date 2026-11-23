@@ -55,6 +55,8 @@ for (const resource of [
   "testing.bun.js",
   "testing.bun.js.map",
   "testing.d.ts",
+  "renderables/__tests__",
+  "platform/worker.node-test.d.ts",
 ]) {
   await rm(`${destination}/node_modules/@opentui/core/${resource}`, {
     recursive: true,
