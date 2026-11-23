@@ -13,6 +13,9 @@ FROM build-base AS development
 
 ENV PATH=/opt/honeyforge-tools/node_modules/.bin:$PATH
 
+# Git is needed to verify the mounted checkout, not by the independent runtime.
+RUN microdnf install -y git-core && microdnf clean all
+
 COPY --chown=nonroot:nonroot package.json package-lock.json /opt/honeyforge-tools/
 USER nonroot
 RUN cd /opt/honeyforge-tools && npm ci && npm cache clean --force
@@ -24,7 +27,7 @@ FROM build-base AS build
 COPY --chown=nonroot:nonroot . .
 
 USER nonroot
-RUN npm ci && npm run verify && node container/publish.mjs && npm cache clean --force
+RUN npm ci && npm run verify && node apps/honeyforge-tui/container/publish.mjs && npm cache clean --force
 
 # Source: Project Hummingbird hi/nodejs:26.13.0, stream 26, default, linux/amd64.
 FROM registry.access.redhat.com/hi/nodejs@sha256:08f267c4467acb4a9727748021c2bcd0952840b4582e089c2a339633b6d02be1 AS runtime
@@ -40,4 +43,4 @@ COPY --from=build /usr/share/node-26/icudata/ /usr/share/node-26/icudata/
 COPY --from=build /usr/share/licenses/nodejs26-full-i18n/ /usr/share/licenses/nodejs26-full-i18n/
 
 USER 65532:65532
-ENTRYPOINT ["node", "--experimental-ffi", "/app/dist/main.js"]
+ENTRYPOINT ["node", "--experimental-ffi", "/app/apps/honeyforge-tui/dist/main.js"]

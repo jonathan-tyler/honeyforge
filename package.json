@@ -23,7 +23,8 @@
     "test:components": "tsc --build components/attention-inbox-client/tsconfig.tests.json components/planning-overview/tsconfig.tests.json && node --test components/*/tests/dist/*.test.js",
     "check:architecture": "eslint apps components && node architecture/graph-check.mjs",
     "start": "npm start --workspace @honeyforge/honeyforge-tui --",
-    "test:lsp": "node .devcontainer/lsp-smoke.mjs",
+    "test:lsp": "node .devcontainer/honeyforge-tui/lsp-smoke.mjs",
+    "publish:runtime": "node apps/honeyforge-tui/container/publish.mjs",
     "check:licenses": "node licensing/inventory.mjs --check",
     "verify": "npm run build && npm run typecheck && npm run lint && npm run format:check && npm test && npm run check:architecture && npm run test:lsp && npm run check:licenses"
   },

@@ -47,8 +47,8 @@ Only deliberate navigation/reading calls `visit`; render, resize, arrival, and
 filter-driven replacement and importance changes do not. Component-owned tests exercise the public
 observations and importance/marker operations; host-owned composition tests exercise
 scenario selection and fresh-instance reset.
-Publishing resources still target the former layout and require adaptation before
-an independent runtime can be built; see [runtime.md](runtime.md).
+App-owned publishing resources retain the compiled app and capability workspaces
+in an independent runtime artifact; see [runtime.md](runtime.md).
 
 ## Planning overview
 

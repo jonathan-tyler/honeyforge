@@ -79,7 +79,7 @@ modifications are permitted; no honeyforge restriction overrides these rights.
 
 The independent Hummingbird Node runtime base retains its original layers, RPM
 metadata, and available notices in place; nothing is stripped by honeyforge. The
-Containerfile pins its exact linux/amd64 identity. Publisher source, package
+app-owned `apps/honeyforge-tui/Containerfile` pins its exact linux/amd64 identity. Publisher source, package
 licenses, SBOM, and vulnerability data are available from
 <https://api-hummingbird.hummingbird-project.io/v1/images/nodejs> and
 <https://gitlab.com/redhat/hummingbird/containers>. Base software is not

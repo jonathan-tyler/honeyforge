@@ -1,6 +1,6 @@
 {
   "include": [
-    "container/tests/runtime_smoke.py",
+    "apps/honeyforge-tui/container/tests/runtime_smoke.py",
     "apps/honeyforge-tui/tests/terminal_smoke.py"
   ],
   "typeCheckingMode": "strict",

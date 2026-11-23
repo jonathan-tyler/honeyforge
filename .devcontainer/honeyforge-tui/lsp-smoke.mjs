@@ -8,8 +8,15 @@ await mkdir("tests/output", { recursive: true });
 const root = await mkdtemp(path.resolve("tests/output/lsp-"));
 const filename = path.join(root, "diagnostic.ts");
 const uri = pathToFileURL(filename).href;
-const invalid = await readFile(".devcontainer/fixtures/lsp-invalid.ts", "utf8");
-const valid = await readFile(".devcontainer/fixtures/lsp-valid.ts", "utf8");
+const invalid = await readFile(
+  new URL("fixtures/lsp-invalid.ts", import.meta.url),
+  "utf8",
+);
+
+const valid = await readFile(
+  new URL("fixtures/lsp-valid.ts", import.meta.url),
+  "utf8",
+);
 
 await writeFile(
   path.join(root, "tsconfig.json"),

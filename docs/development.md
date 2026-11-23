@@ -9,18 +9,19 @@ From the repository root:
 
 ```sh
 devcontainer up --docker-path podman --docker-compose-path podman-compose \
-  --workspace-folder "$PWD"
+  --workspace-folder "$PWD" --config .devcontainer/honeyforge-tui/devcontainer.json
 devcontainer exec --docker-path podman --docker-compose-path podman-compose \
-  --workspace-folder "$PWD" npm run verify
+  --workspace-folder "$PWD" --config .devcontainer/honeyforge-tui/devcontainer.json \
+  npm run verify
 ```
 
 The development target restores pinned tools in `/opt/honeyforge-tools`, placing
 `tsc`, `tsserver`, and `typescript-language-server` on PATH. The lifecycle hook
 runs `npm ci` in the mounted repository. `nonroot` has a real writable home;
 the CLI aligns its identity with the host user. Only this repository is mounted.
-The unchanged development definition supplies source-development tools. Environment
-relocation and independent rebuild/launch verification are pending; see
-[runtime.md](runtime.md). Restore the mounted source with `npm ci` after lockfile changes.
+The selected definition uses the app-owned `apps/honeyforge-tui/Containerfile` with
+the whole repository as its build context. Lifecycle resources live beside the
+configuration. Restore the mounted source with `npm ci` after lockfile changes.
 
 ## Quality tasks
 
@@ -103,7 +104,7 @@ to execute work.
 Rows use `?`, `◇`, `≡`, `!`, and `·` for question, approval, review, action, and
 notice. Framing is padded by display cells, not JavaScript string length. No mouse
 interaction, path opening, or business transition is provided. See [runtime.md](runtime.md)
-for the deferred independent-image verification boundary.
+for the independent-image verification boundary.
 
 The LSP check uses a disposable configured TypeScript document, not a version-only
 probe. Its client declares diagnostic support, and it removes its temporary files.
@@ -119,8 +120,7 @@ source format, or connector-loading interface.
 
 ## Runtime verification and dependency maintenance
 
-Read [runtime.md](runtime.md) before attempting independent runtime packaging; its
-source-layout adaptation and final native verification are pending.
+Read [runtime.md](runtime.md) for independent runtime packaging and host-native checks.
 Generated artifacts belong in `output/` or `tests/output/`; neither is source.
 Native distribution directories and licenses must survive production restoration.
 
@@ -129,4 +129,5 @@ After updating dependencies, regenerate `licensing/dependencies.json` with
 `npm audit` and `npm audit --omit=dev`. Audit results are observations, not a
 substitute for applicability triage. Do not blindly apply breaking audit fixes.
 Refresh Hummingbird's catalog, platform manifests, SBOM, and vulnerability data
-when updating base digests; preserve source-tag/platform comments in Containerfile.
+when updating base digests; preserve source-tag/platform comments in
+`apps/honeyforge-tui/Containerfile`.

@@ -4,25 +4,48 @@ The source workspace currently builds the optional fake-backed attention inbox T
 under `apps/honeyforge-tui/`. Built-in planning startup is unavailable. Source
 development checks do not establish that the independent runtime image is ready.
 
-## Pending environment and packaging adaptation
+## Build and verification
 
-The root `Containerfile`, `.devcontainer/devcontainer.json`, lifecycle setup, and
-`container/` publishing/native-runtime resources remain in their existing locations.
-They have not been adapted to the new app/component layout. In particular:
+Use `apps/honeyforge-tui/Containerfile` with the repository root as build context.
+The repository-presented development configuration is
+`.devcontainer/honeyforge-tui/devcontainer.json`; select it explicitly as described
+in [development.md](development.md). Shared TypeScript orchestration and architecture
+enforcement stay at root, while publishing and native verification live under
+`apps/honeyforge-tui/container/`.
 
-- `container/publish.mjs` still copies root `dist/` and discovers workspaces under
-  `src/components/`, rather than the app and top-level components.
-- The runtime entrypoint still names `/app/dist/main.js`; the app now emits
-  `apps/honeyforge-tui/dist/main.js`.
-- `container/verify.sh` and `container/tests/runtime_smoke.py` still assume the
-  former output/package layout. Reader-specific runtime fixtures have been removed.
-- The development definition still restores root tooling in `/opt/honeyforge-tools`;
-  a fresh build/launch with the changed workspace manifests remains unverified.
+Inside development, `npm run publish:runtime` restores production dependencies into
+`output/runtime/`, retaining compiled app/component workspace paths, native assets,
+notices, and checksum-verified corresponding sources. It does not copy source,
+tests, reservations, or development tooling. The image starts
+`/app/apps/honeyforge-tui/dist/main.js` directly with Node's FFI switch.
 
-The intended environment layout places the Containerfile under `apps/honeyforge-tui/`
-and its presented configuration under `.devcontainer/honeyforge-tui/`, with app-owned
-publishing and runtime checks. Until that adaptation is complete, do not use the
-retained runtime build/check commands as release-readiness evidence.
+On the host, build the independent runtime with an isolated local tag:
+
+```sh
+podman build --file apps/honeyforge-tui/Containerfile --target runtime \
+  --tag localhost/honeyforge-preview:runtime .
+podman run --rm -it localhost/honeyforge-preview:runtime --scenario initial
+```
+
+For exact-candidate verification, commit first, launch the selected development
+definition, then use the host orchestration interface below. Supply full immutable
+commit IDs, the exact development container ID and mounted repository path, and a
+runtime tag owned by this verification run. The checker requires clean host and
+mounted worktrees and never changes Git exclusions. Host prerequisites include
+Linux Python 3.14+, Podman, shellcheck, script, timeout, curl, and jq.
+
+```sh
+bash apps/honeyforge-tui/container/verify.sh \
+  "$BASE_REVISION" "$RESULT_REVISION" "$DEV_CONTAINER" "$CONTAINER_WORKSPACE" \
+  localhost/honeyforge-preview:runtime
+```
+
+The runner uses the development subject for clean locked installation, quality/LSP/
+license checks and screen decoding. Actual PTY application processes run in freshly
+created runtime containers without source mounts; the host checker exports their
+filesystems to inspect native/grammar assets, exclusions, notices, and source hashes.
+It also checks removed planning startup arguments against the actual image. Disposable
+runtime subjects are removed on exit; the caller owns stopping its development subject.
 
 ## Native artifact obligations
 
@@ -33,7 +56,7 @@ compiled JavaScript alone is not a self-contained executable. Preserve nonroot
 execution, writable workspace/home, locked restoration, and the independent runtime
 artifact boundary without a development/application source mount.
 
-Fresh verification after adaptation must build and launch the presented development
+Fresh verification must build and launch the presented development
 environment, exercise LSP and quality commands there, and exercise the actual runtime
 entrypoint through a PTY. It must cover fake scenarios, session-local seen/actioned
 and importance behavior, filtering, complete keyboard reading, Unicode cell alignment,

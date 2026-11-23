@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import base64
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -44,7 +45,7 @@ def command(*args: str) -> str:
 
 def screen(dev: str, workspace: str, events: list[Event]) -> Screen:
     response = subprocess.run(
-        ["podman", "exec", "-i", dev, "node", f"{workspace}/container/tests/screen.mjs"],
+        ["podman", "exec", "-i", dev, "node", f"{workspace}/apps/honeyforge-tui/container/tests/screen.mjs"],
         input=json.dumps(events), text=True, capture_output=True, check=True, timeout=15,
     )
     value: object = json.loads(response.stdout)
@@ -86,11 +87,25 @@ def artifacts(container: str) -> None:
     process = subprocess.Popen(["podman", "export", container], stdout=subprocess.PIPE)
     assert process.stdout is not None
     names: set[str] = set()
+    sources = cast(list[dict[str, str]], json.loads(Path("licensing/sources.json").read_text()))
+    expected = {f"app/licensing/sources/{source['name']}": source["sha256"] for source in sources}
+    hashes: dict[str, str] = {}
 
     try:
         with tarfile.open(fileobj=process.stdout, mode="r|") as archive:
             for entry in archive:
-                names.add(entry.name.removeprefix("./").rstrip("/"))
+                name = entry.name.removeprefix("./").rstrip("/")
+                names.add(name)
+
+                if name in expected:
+                    content = archive.extractfile(entry)
+                    assert content is not None, name
+                    digest = hashlib.sha256()
+
+                    while chunk := content.read(1024 * 1024):
+                        digest.update(chunk)
+
+                    hashes[name] = digest.hexdigest()
     finally:
         process.stdout.close()
 
@@ -102,11 +117,11 @@ def artifacts(container: str) -> None:
                 process.wait(timeout=5)
 
     assert process.wait(timeout=30) == 0
-    assert "app/dist/main.js" in names
-    assert "app/src/components/attention-inbox/dist/infrastructure/fake-attention-inbox-source.js" in names
-    assert "app/src/components/attention-inbox/dist/core/attention-inbox.js" in names
-    assert "app/src/components/attention-inbox/package.json" in names
-    assert "app/src/components/planning-overview/package.json" in names
+    assert "app/apps/honeyforge-tui/dist/main.js" in names
+    assert "app/components/attention-inbox-client/dist/infrastructure/fake-attention-inbox-source.js" in names
+    assert "app/components/attention-inbox-client/dist/core/attention-inbox.js" in names
+    assert "app/components/attention-inbox-client/package.json" in names
+    assert "app/components/planning-overview/package.json" in names
     assert "app/node_modules/@opentui/core-linux-x64/libopentui.so" in names
     assert "usr/lib/node_modules_26/npm/LICENSE" in names
     assert "usr/lib/sysimage/rpm/rpmdb.sqlite" in names
@@ -114,21 +129,37 @@ def artifacts(container: str) -> None:
     assert "usr/share/licenses/nodejs26-full-i18n/LICENSE" in names
     assert not any(name == "workspace" or name.startswith("workspace/") or name.startswith("opt/honeyforge-tools/") for name in names)
 
-    for notice in ("LICENSE", "LICENSE-GHOSTTY", "LICENSE-FFMPEG", "FFMPEG-SOURCE.md", "LICENSE-WUFFS"):
+    for notice in ("LICENSE", "LICENSE-GHOSTTY", "LICENSE-FFMPEG", "FFMPEG-SOURCE.md", "LICENSE-ZLIB", "LICENSE-LCMS2", "LICENSE-LIBWEBP", "PATENTS-LIBWEBP", "AUTHORS-LIBWEBP", "LICENSE-STB", "LICENSE-WUFFS"):
         assert f"app/node_modules/@opentui/core-linux-x64/{notice}" in names, notice
 
-    for source in ("opentui-0.8.3.tar.gz", "ffmpeg-9.0.2.tar.xz", "zlib-1.3.2.tar.gz"):
-        assert f"app/licensing/sources/{source}" in names, source
+    assert hashes == expected, (hashes, expected)
+
+    for notice in ("LICENSE.md", "THIRD_PARTY_NOTICES.md", "licensing/relinking.md", "licensing/yoga-LICENSE", "licensing/base-runtime.json", "licensing/runtime-additions.json"):
+        assert f"app/{notice}" in names, notice
+
+    for suffix in (".wasm", ".scm"):
+        assert any(name.startswith("app/node_modules/@opentui/core/assets/") and name.endswith(suffix) for name in names), suffix
 
     for excluded in ("architecture", "tests", ".npm", ".git", "node_modules/typescript", "node_modules/typescript-language-server", "node_modules/eslint", "node_modules/pyright", "node_modules/@xterm"):
         assert not any(name == f"app/{excluded}" or name.startswith(f"app/{excluded}/") for name in names), excluded
 
-    assert not any(name.startswith("app/src/") and not name.startswith("app/src/components/") for name in names if name != "app/src/components")
-    assert not any(name.startswith("app/src/") and ("/tests/" in name or name.endswith((".tsbuildinfo", ".test.js", ".ts")) and not name.endswith(".d.ts")) for name in names)
+    for name in names:
+        parts = Path(name).parts
+        assert not any(part in {".git", "tests", "typescript", "typescript-language-server", "eslint", "pyright", "@xterm"} for part in parts), name
+        assert not name.endswith((".tsbuildinfo", ".test.js")), name
+        assert not (name.startswith(("app/apps/", "app/components/")) and ("src" in parts or name.endswith(".ts") and not name.endswith(".d.ts"))), name
+        assert not (parts[-1] in {"git", "tsc", "tsserver", "typescript-language-server"} and any(part in {"bin", ".bin", "sbin"} for part in parts)), name
+        assert "workflow" not in name.lower(), name
+
+    output = Path("tests/output")
+    output.mkdir(parents=True, exist_ok=True)
+    (output / "runtime-artifact.json").write_text(json.dumps({"container": container, "entries": sorted(names), "sourceHashes": hashes}, indent=2) + "\n")
 
 
-def exercise(image: str, dev: str, workspace: str, exit_method: str, scenario: str) -> dict[str, object]:
-    container = command("podman", "create", "-it", "--env", "TERM=xterm-256color", image, "--scenario", scenario)
+def exercise(image: str, dev: str, workspace: str, exit_method: str, scenario: str | None) -> dict[str, object]:
+    args = ["--scenario", scenario] if scenario is not None else []
+    container = command("podman", "create", "-it", "--env", "TERM=xterm-256color", image, *args)
+    print(f"Owned disposable runtime container: {container}", flush=True)
     master, slave = pty.openpty()
     baseline = termios.tcgetattr(slave)
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 140, 0, 0))
@@ -182,7 +213,7 @@ def exercise(image: str, dev: str, workspace: str, exit_method: str, scenario: s
         raise AssertionError("Details reading did not reach the end")
 
     try:
-        if exit_method == "q":
+        if exit_method == "q" and scenario is None:
             artifacts(container)
 
         assert command("podman", "inspect", "--format", "{{json .Mounts}}", container) == "[]"
@@ -481,6 +512,12 @@ def exercise(image: str, dev: str, workspace: str, exit_method: str, scenario: s
             assert markers(wide_shown) == ["[sA]", "[sA]", "[sA]", "[uA]", "[sA]"], wide_shown
 
         if exit_method == "q":
+            fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 6, 23, 0, 0))
+            events.append({"resize": [23, 6]})
+            os.kill(process.pid, signal.SIGWINCH)
+            tiny = capture("tiny-enlarge-message")
+
+            assert "Enlarge terminal" in text(tiny), tiny
             os.write(master, b"q")
         elif exit_method == "ctrl-c":
             os.write(master, b"\x03")
@@ -544,10 +581,28 @@ def main() -> None:
     dev = cast(str, args.dev_container)
     workspace = cast(str, args.workspace)
     identity = command("podman", "image", "inspect", "--format", "{{.Id}}", image)
-    results = [exercise(identity, dev, workspace, method, scenario) for method, scenario in (("q", "initial"), ("q", "importance"), ("ctrl-c", "live"), ("SIGINT", "empty"), ("SIGTERM", "initial"))]
+    planning: list[dict[str, object]] = []
+
+    for arguments in (["--view", "planning"], ["--planning-source", "/unavailable-source"], ["--view", "planning", "--planning-source", "/unavailable-source"]):
+        container = command("podman", "create", identity, *arguments)
+        print(f"Owned disposable planning-rejection container: {container}", flush=True)
+
+        try:
+            assert command("podman", "inspect", "--format", "{{json .Mounts}}", container) == "[]"
+            rejection = subprocess.run(["podman", "start", "--attach", container], capture_output=True, text=True, timeout=30)
+            diagnostic = rejection.stdout + rejection.stderr
+
+            assert rejection.returncode != 0, diagnostic
+            assert "Built-in planning is unavailable; no planning source is read" in diagnostic, diagnostic
+            assert "ENOENT" not in diagnostic and "\x1b[" not in diagnostic and "FAKE /" not in diagnostic, diagnostic
+            planning.append({"container": container, "arguments": arguments, "exit": rejection.returncode, "diagnostic": diagnostic})
+        finally:
+            command("podman", "rm", "--force", container)
+
+    results = [exercise(identity, dev, workspace, method, scenario) for method, scenario in (("q", None), ("q", "initial"), ("q", "importance"), ("ctrl-c", "live"), ("SIGINT", "empty"), ("SIGTERM", "initial"))]
     output = Path("tests/output")
     output.mkdir(parents=True, exist_ok=True)
-    (output / "runtime-terminal.json").write_text(json.dumps({"image": identity, "results": results}, indent=2) + "\n")
+    (output / "runtime-terminal.json").write_text(json.dumps({"image": identity, "planningRejection": planning, "results": results}, indent=2) + "\n")
     print(f"Runtime inbox deliberate seen/actioned reversal/filter/selected/all-hidden/reset, 140x30 → 64x18 → 140x30, Unicode cap alignment, complete keyboard reading, stable arrival selection, q/Ctrl+C/SIGINT/SIGTERM restoration and artifact exclusions passed: {identity}")
     print("Group importance keyboard high/medium/low, tier/receipt/identity order, existing/late group scope, automatic-move markers, selected details, filtering, both layouts/resize, and fresh medium reset passed.")
 

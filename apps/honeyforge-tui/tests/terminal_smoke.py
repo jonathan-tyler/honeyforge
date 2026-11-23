@@ -63,7 +63,7 @@ def exercise(scenario: str | None) -> dict[str, object]:
                 events.append({"data": base64.b64encode(data).decode("ascii")})
 
         response = subprocess.run(
-            ["node", "container/tests/screen.mjs"], cwd=root,
+            ["node", "apps/honeyforge-tui/container/tests/screen.mjs"], cwd=root,
             input=json.dumps(events), text=True, capture_output=True,
             check=True, timeout=10,
         )

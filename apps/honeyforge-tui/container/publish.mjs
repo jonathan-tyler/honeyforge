@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
-import { downloadSource } from "../licensing/download-source.mjs";
+import { downloadSource } from "../../../licensing/download-source.mjs";
 
 const destination = "output/runtime";
 
@@ -10,11 +10,13 @@ await rm(destination, { recursive: true, force: true });
 await mkdir(`${destination}/home`, { recursive: true });
 await cp("package.json", `${destination}/package.json`);
 await cp("package-lock.json", `${destination}/package-lock.json`);
-const components = await readdir("src/components", { withFileTypes: true });
 
-for (const component of components.filter((entry) => entry.isDirectory())) {
-  const folder = `src/components/${component.name}`;
-
+// Publish only the executable and its declared capability workspaces, never reservations.
+for (const folder of [
+  "apps/honeyforge-tui",
+  "components/attention-inbox-client",
+  "components/planning-overview",
+]) {
   await mkdir(`${destination}/${folder}`, { recursive: true });
   await cp(`${folder}/package.json`, `${destination}/${folder}/package.json`);
   await cp(`${folder}/dist`, `${destination}/${folder}/dist`, {
@@ -28,7 +30,6 @@ execFileSync("npm", ["ci", "--omit=dev", "--include=optional"], {
   stdio: "inherit",
 });
 await rm(`${destination}/package-lock.json`);
-await cp("dist", `${destination}/dist`, { recursive: true });
 
 for (const filename of ["LICENSE.md", "THIRD_PARTY_NOTICES.md"]) {
   await cp(filename, `${destination}/${filename}`);

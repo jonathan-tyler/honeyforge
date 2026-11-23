@@ -11,7 +11,11 @@ if (!tag || !/^26\.\d+\.\d+$/.test(tag)) {
   );
 }
 
-const containerfile = await readFile("Containerfile", "utf8");
+const containerfile = await readFile(
+  "apps/honeyforge-tui/Containerfile",
+  "utf8",
+);
+
 const digest = [
   ...containerfile.matchAll(
     /^FROM registry\.access\.redhat\.com\/hi\/nodejs@(sha256:[a-f0-9]{64})/gm,
