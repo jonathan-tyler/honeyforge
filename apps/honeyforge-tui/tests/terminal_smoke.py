@@ -67,6 +67,7 @@ def exercise(scenario: str | None) -> dict[str, object]:
             input=json.dumps(events), text=True, capture_output=True,
             check=True, timeout=10,
         )
+
         value: object = json.loads(response.stdout)
 
         if not isinstance(value, dict):
@@ -92,6 +93,7 @@ def exercise(scenario: str | None) -> dict[str, object]:
             args, cwd=root, stdin=slave, stdout=slave, stderr=slave,
             env={**os.environ, "TERM": "xterm-256color"}, start_new_session=True,
         )
+
         initial = capture("initial", seconds=1)
 
         assert "FAKE" in initial and "q: quit" in initial, initial
