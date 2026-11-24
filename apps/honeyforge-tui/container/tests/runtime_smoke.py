@@ -123,7 +123,7 @@ def artifacts(container: str) -> None:
     assert process.wait(timeout=30) == 0
     assert "app/apps/honeyforge-tui/dist/main.js" in names
     assert "app/components/attention-inbox/dist/infrastructure/fake-attention-inbox-source.js" in names
-    assert "app/components/attention-inbox/dist/core/attention-inbox.js" in names
+    assert "app/components/attention-inbox/dist/core/attention-inbox-component-application.js" in names
     assert "app/components/attention-inbox/package.json" in names
     assert "app/components/planning-overview/package.json" in names
     assert "app/node_modules/@opentui/core-linux-x64/libopentui.so" in names

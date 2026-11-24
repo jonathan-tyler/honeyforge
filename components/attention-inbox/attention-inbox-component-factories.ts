@@ -1,5 +1,5 @@
 import type { AttentionInboxComponent } from "./attention-inbox-component.js";
-import { DefaultAttentionInbox } from "./core/attention-inbox.js";
+import { AttentionInboxComponentApplication } from "./core/attention-inbox-component-application.js";
 import { FakeAttentionInboxSource } from "./infrastructure/fake-attention-inbox-source.js";
 
 export interface CreateFakeAttentionInboxComponentOptions {
@@ -9,7 +9,7 @@ export interface CreateFakeAttentionInboxComponentOptions {
 export function createFakeAttentionInboxComponent(
   options: CreateFakeAttentionInboxComponentOptions,
 ): AttentionInboxComponent {
-  return new DefaultAttentionInbox(
+  return new AttentionInboxComponentApplication(
     new FakeAttentionInboxSource(options.scenario),
   );
 }

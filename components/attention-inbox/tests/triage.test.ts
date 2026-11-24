@@ -4,11 +4,11 @@ import type {
   AttentionInboxComponent,
   AttentionInboxEntry,
 } from "@honeyforge/attention-inbox-component";
-import { DefaultAttentionInbox } from "#core/attention-inbox";
+import { AttentionInboxComponentApplication } from "#core/attention-inbox-component-application";
 import { FakeAttentionInboxSource } from "#infrastructure/fake-attention-inbox-source";
 
 await test("deliberate visits and reversible actioned bookkeeping are independent", () => {
-  const inbox: AttentionInboxComponent = new DefaultAttentionInbox(
+  const inbox: AttentionInboxComponent = new AttentionInboxComponentApplication(
     new FakeAttentionInboxSource("initial"),
   );
 
@@ -52,7 +52,7 @@ await test("deliberate visits and reversible actioned bookkeeping are independen
 await test("arrival and new observers preserve markers without visiting untouched items", (context) => {
   context.mock.timers.enable({ apis: ["setTimeout"] });
 
-  const inbox: AttentionInboxComponent = new DefaultAttentionInbox(
+  const inbox: AttentionInboxComponent = new AttentionInboxComponentApplication(
     new FakeAttentionInboxSource("live"),
   );
 

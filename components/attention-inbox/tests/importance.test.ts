@@ -4,11 +4,11 @@ import type {
   AttentionInboxComponent,
   AttentionInboxEntry,
 } from "@honeyforge/attention-inbox-component";
-import { DefaultAttentionInbox } from "#core/attention-inbox";
+import { AttentionInboxComponentApplication } from "#core/attention-inbox-component-application";
 import { FakeAttentionInboxSource } from "#infrastructure/fake-attention-inbox-source";
 
 await test("group importance orders tiers before numeric receipt and identity ties", () => {
-  const inbox: AttentionInboxComponent = new DefaultAttentionInbox(
+  const inbox: AttentionInboxComponent = new AttentionInboxComponentApplication(
     new FakeAttentionInboxSource("initial"),
   );
 
@@ -46,7 +46,7 @@ await test("group importance orders tiers before numeric receipt and identity ti
 await test("whole-group settings survive arrivals independently of equal labels and markers", (context) => {
   context.mock.timers.enable({ apis: ["setTimeout"] });
 
-  const inbox: AttentionInboxComponent = new DefaultAttentionInbox(
+  const inbox: AttentionInboxComponent = new AttentionInboxComponentApplication(
     new FakeAttentionInboxSource("importance"),
   );
 

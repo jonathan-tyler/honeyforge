@@ -4,13 +4,15 @@ import type {
   AttentionInboxComponent,
   AttentionInboxItem,
 } from "@honeyforge/attention-inbox-component";
-import { DefaultAttentionInbox } from "#core/attention-inbox";
+import { AttentionInboxComponentApplication } from "#core/attention-inbox-component-application";
 import { FakeAttentionInboxSource } from "#infrastructure/fake-attention-inbox-source";
 
 await test("observations are oldest receipt first with deterministic identity ties", () => {
-  const attentionInbox: AttentionInboxComponent = new DefaultAttentionInbox(
-    new FakeAttentionInboxSource("initial"),
-  );
+  const attentionInbox: AttentionInboxComponent =
+    new AttentionInboxComponentApplication(
+      new FakeAttentionInboxSource("initial"),
+    );
+
   let items: readonly AttentionInboxItem[] = [];
   const unsubscribe = attentionInbox.items.observe((snapshot) => {
     items = snapshot;
@@ -42,9 +44,11 @@ await test("empty observations and fresh construction have no retained preview s
     ["initial", 5],
     ["empty", 0],
   ] as const) {
-    const attentionInbox: AttentionInboxComponent = new DefaultAttentionInbox(
-      new FakeAttentionInboxSource(scenario),
-    );
+    const attentionInbox: AttentionInboxComponent =
+      new AttentionInboxComponentApplication(
+        new FakeAttentionInboxSource(scenario),
+      );
+
     let observed = -1;
     const unsubscribe = attentionInbox.items.observe((items) => {
       observed = items.length;
@@ -58,9 +62,12 @@ await test("empty observations and fresh construction have no retained preview s
 
 await test("live observations add a complete late item, unsubscribe and disposal end delivery", (context) => {
   context.mock.timers.enable({ apis: ["setTimeout"] });
-  const attentionInbox: AttentionInboxComponent = new DefaultAttentionInbox(
-    new FakeAttentionInboxSource("live"),
-  );
+
+  const attentionInbox: AttentionInboxComponent =
+    new AttentionInboxComponentApplication(
+      new FakeAttentionInboxSource("live"),
+    );
+
   const snapshots: (readonly AttentionInboxItem[])[] = [];
   const unsubscribe = attentionInbox.items.observe((items) => {
     snapshots.push(items);
@@ -93,9 +100,11 @@ await test("unsubscribing or disposing before arrival prevents later observation
   context.mock.timers.enable({ apis: ["setTimeout"] });
 
   for (const dispose of [false, true]) {
-    const attentionInbox: AttentionInboxComponent = new DefaultAttentionInbox(
-      new FakeAttentionInboxSource("live"),
-    );
+    const attentionInbox: AttentionInboxComponent =
+      new AttentionInboxComponentApplication(
+        new FakeAttentionInboxSource("live"),
+      );
+
     const snapshots: (readonly AttentionInboxItem[])[] = [];
     const unsubscribe = attentionInbox.items.observe((items) => {
       snapshots.push(items);

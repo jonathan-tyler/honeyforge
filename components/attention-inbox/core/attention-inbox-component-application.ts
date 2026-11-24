@@ -1,3 +1,4 @@
+import type { AttentionInboxComponent } from "../attention-inbox-component.js";
 import type {
   AttentionInboxEntry,
   AttentionInboxImportance,
@@ -7,7 +8,7 @@ import type {
 } from "./attention-inbox-items.js";
 import { compareAttentionInboxEntries } from "./attention-inbox-ordering.js";
 
-export class DefaultAttentionInbox {
+export class AttentionInboxComponentApplication implements AttentionInboxComponent {
   readonly items: AttentionInboxItems;
   private readonly seen = new Set<string>();
   private readonly actioned = new Set<string>();
