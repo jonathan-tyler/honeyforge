@@ -20,7 +20,7 @@
     "format:check": "prettier --check .",
     "format": "prettier --write .",
     "test": "npm run test:components && node --test apps/honeyforge-tui/tests/*.test.mjs architecture/tests/*.test.mjs",
-    "test:components": "tsc --build components/attention-inbox-client/tsconfig.tests.json components/planning-overview/tsconfig.tests.json && node --test components/*/tests/dist/*.test.js",
+    "test:components": "tsc --build components/attention-inbox/tsconfig.tests.json components/planning-overview/tsconfig.tests.json && node --test components/*/tests/dist/*.test.js",
     "check:architecture": "eslint apps components && node architecture/graph-check.mjs",
     "start": "npm start --workspace @honeyforge/honeyforge-tui --",
     "test:lsp": "node .devcontainer/honeyforge-tui/lsp-smoke.mjs",

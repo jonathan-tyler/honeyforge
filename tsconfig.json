@@ -1,7 +1,7 @@
 {
   "files": [],
   "references": [
-    { "path": "components/attention-inbox-client" },
+    { "path": "components/attention-inbox" },
     { "path": "components/planning-overview" },
     { "path": "apps/honeyforge-tui" }
   ]

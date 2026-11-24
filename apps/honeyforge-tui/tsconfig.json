@@ -4,7 +4,7 @@
   "include": ["src/**/*.ts"],
   "exclude": ["dist", "node_modules"],
   "references": [
-    { "path": "../../components/attention-inbox-client" },
+    { "path": "../../components/attention-inbox" },
     { "path": "../../components/planning-overview" }
   ]
 }

@@ -1,4 +1,4 @@
-import { createFakeAttentionInboxComponent } from "@honeyforge/attention-inbox-client/component-factories";
+import { createFakeAttentionInboxComponent } from "@honeyforge/attention-inbox-component/component-factories";
 
 export function createPreview(args: readonly string[]) {
   const scenario = args.length === 0 ? "initial" : args[1];

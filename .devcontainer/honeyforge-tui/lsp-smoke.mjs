@@ -201,10 +201,10 @@ try {
     definitions.some(
       (location) =>
         location.uri.includes(
-          "components/attention-inbox-client/attention-inbox-client-component-factories.ts",
+          "components/attention-inbox/attention-inbox-component-factories.ts",
         ) ||
         location.uri.includes(
-          "components/attention-inbox-client/dist/attention-inbox-client-component-factories.d.ts",
+          "components/attention-inbox/dist/attention-inbox-component-factories.d.ts",
         ),
     ),
     JSON.stringify(definitions),

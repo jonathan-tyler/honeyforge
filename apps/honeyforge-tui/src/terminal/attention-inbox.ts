@@ -1,7 +1,7 @@
 import type {
   AttentionInboxComponent,
   AttentionInboxEntry,
-} from "@honeyforge/attention-inbox-client";
+} from "@honeyforge/attention-inbox-component";
 import {
   createCliRenderer,
   dim,

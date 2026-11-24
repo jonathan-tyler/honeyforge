@@ -4,6 +4,7 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  rename,
   rm,
   symlink,
   writeFile,
@@ -174,8 +175,8 @@ test("public readonly observations terminate with workspace-installed library ty
   assert.deepEqual(
     await lint(
       path.resolve("."),
-      "components/attention-inbox-client/attention-inbox-client-component.ts",
-      "./components/attention-inbox-client/tsconfig.json",
+      "components/attention-inbox/attention-inbox-component.ts",
+      "./components/attention-inbox/tsconfig.json",
     ),
     [],
   );
@@ -195,6 +196,68 @@ test("manifest authority rejects undeclared package edges and cycles", async (t)
   manifest.dependencies = { "@honeyforge/sample": "0.0.0" };
   await writeFile(manifestPath, JSON.stringify(manifest));
   assert.ok(checkGraph(root).some((message) => message.includes("cycle")));
+});
+
+test("attention inbox has a distinct component identity without changing other capabilities", async (t) => {
+  const root = await workspace(t);
+  const component = path.join(root, "components/attention-inbox");
+
+  await cp(path.join(root, "components/sample"), component, {
+    recursive: true,
+  });
+
+  for (const suffix of ["component", "component-factories"]) {
+    await rename(
+      path.join(component, `sample-${suffix}.ts`),
+      path.join(component, `attention-inbox-${suffix}.ts`),
+    );
+  }
+
+  const manifestPath = path.join(component, "package.json");
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+
+  manifest.name = "@honeyforge/attention-inbox-component";
+  manifest.exports = {
+    ".": {
+      types: "./dist/attention-inbox-component.d.ts",
+      import: "./dist/attention-inbox-component.js",
+    },
+    "./component-factories": {
+      types: "./dist/attention-inbox-component-factories.d.ts",
+      import: "./dist/attention-inbox-component-factories.js",
+    },
+  };
+
+  await writeFile(manifestPath, JSON.stringify(manifest));
+
+  const configPath = path.join(root, "tsconfig.json");
+  const config = JSON.parse(await readFile(configPath, "utf8"));
+
+  config.references.push({ path: "components/attention-inbox" });
+  await writeFile(configPath, JSON.stringify(config));
+  assert.deepEqual(checkGraph(root), []);
+
+  manifest.name = "@honeyforge/attention-inbox";
+  await writeFile(manifestPath, JSON.stringify(manifest));
+  assert.ok(
+    checkGraph(root).some((message) =>
+      message.includes("attention-inbox: invalid component identity"),
+    ),
+  );
+
+  manifest.name = "@honeyforge/attention-inbox-component";
+  await writeFile(manifestPath, JSON.stringify(manifest));
+
+  const samplePath = path.join(root, "components/sample/package.json");
+  const sample = JSON.parse(await readFile(samplePath, "utf8"));
+
+  sample.name = "@honeyforge/sample-component";
+  await writeFile(samplePath, JSON.stringify(sample));
+  assert.ok(
+    checkGraph(root).some((message) =>
+      message.includes("sample: invalid component identity"),
+    ),
+  );
 });
 
 test("app dependencies must agree with its project references", async (t) => {

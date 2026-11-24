@@ -74,8 +74,13 @@ export function checkGraph(root) {
         },
       };
 
+      const expectedName =
+        capability === "attention-inbox"
+          ? "@honeyforge/attention-inbox-component"
+          : `@honeyforge/${capability}`;
+
       if (
-        manifest.name !== `@honeyforge/${capability}` ||
+        manifest.name !== expectedName ||
         !manifest.private ||
         manifest.type !== "module" ||
         JSON.stringify(manifest.exports) !== JSON.stringify(expectedExports)

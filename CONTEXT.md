@@ -13,7 +13,7 @@ The product name, always lowercase.
 
 ## Capability contexts
 
-- [Attention inbox client](components/attention-inbox-client/CONTEXT.md) owns item,
+- [Attention inbox](components/attention-inbox/CONTEXT.md) owns item,
   group, importance, and session-local bookkeeping language.
 - [Planning overview](components/planning-overview/CONTEXT.md) owns observation,
   recorded status, identity, and containment language.

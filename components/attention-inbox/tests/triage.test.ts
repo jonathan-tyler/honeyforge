@@ -3,7 +3,7 @@ import { test } from "node:test";
 import type {
   AttentionInboxComponent,
   AttentionInboxEntry,
-} from "@honeyforge/attention-inbox-client";
+} from "@honeyforge/attention-inbox-component";
 import { DefaultAttentionInbox } from "#core/attention-inbox";
 import { FakeAttentionInboxSource } from "#infrastructure/fake-attention-inbox-source";
 

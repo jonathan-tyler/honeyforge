@@ -1,4 +1,4 @@
-import type { AttentionInboxComponent } from "./attention-inbox-client-component.js";
+import type { AttentionInboxComponent } from "./attention-inbox-component.js";
 import { DefaultAttentionInbox } from "./core/attention-inbox.js";
 import { FakeAttentionInboxSource } from "./infrastructure/fake-attention-inbox-source.js";
 

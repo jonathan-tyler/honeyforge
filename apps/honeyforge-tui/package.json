@@ -8,7 +8,7 @@
     "start": "node --experimental-ffi dist/main.js"
   },
   "dependencies": {
-    "@honeyforge/attention-inbox-client": "0.1.0",
+    "@honeyforge/attention-inbox-component": "0.1.0",
     "@honeyforge/planning-overview": "0.1.0",
     "@opentui/core": "0.8.3",
     "string-width": "7.2.0"

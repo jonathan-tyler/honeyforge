@@ -4,12 +4,12 @@ The optional terminal host owns presentation, composition, startup, package meta
 and app tests under `apps/honeyforge-tui/`. Cohesive capabilities live under
 `components/`; root owns workspace orchestration, shared compiler options, the locked
 install, and repository-wide enforcement in `architecture/`, not product policy.
-The reserved attention-inbox, attention-inbox-server, and dispatch directories have
+The reserved `apps/attention-inbox/` and `components/dispatch/` directories have
 only empty `.keep` files; they define no provider, executable, or contract.
 
 ## Attention inbox
 
-`@honeyforge/attention-inbox-client` owns item observations, group importance, ordering, and
+`@honeyforge/attention-inbox-component` owns item observations, group importance, ordering, and
 separate seen/actioned bookkeeping. Its ordinary surface exposes `AttentionInboxComponent`,
 item observations, and the
 observation capability: subscribing synchronously supplies the initial immutable
@@ -38,6 +38,12 @@ preview controls. Those controls are construction inputs, not item operations or
 a provider schema. Each construction is fresh and disposal cancels pending arrivals.
 To replace the fake, implement the core-owned source and select it through a
 component-owned factory; do not expose provider types through the ordinary surface.
+
+This single business component owns its public contract, core policy and ports,
+driven adapters, and tests. Future HTTP/MCP driving adapters, startup, and composition
+belong in `apps/attention-inbox/`, whose future npm identity is
+`@honeyforge/attention-inbox`. That app remains an empty reservation, not a provider
+implementation or a published service.
 
 `apps/honeyforge-tui/src/terminal/` drives that ordinary surface. It owns selection identity, reading
 position, Unicode display-width framing, responsive layout, and native renderer
@@ -74,8 +80,9 @@ exchange records or share a business kernel.
 
 ## Component shape
 
-Each capability becomes a private ESM npm workspace `@honeyforge/<capability>` and
-a composite TypeScript project. Place its files directly in its package root:
+Each capability becomes a private ESM npm workspace and a composite TypeScript
+project. The attention inbox uses `@honeyforge/attention-inbox-component`; other
+capabilities use `@honeyforge/<capability>`. Place files directly in the package root:
 
 ```text
 components/<capability>/

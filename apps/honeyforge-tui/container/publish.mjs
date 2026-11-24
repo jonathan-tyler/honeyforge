@@ -14,7 +14,7 @@ await cp("package-lock.json", `${destination}/package-lock.json`);
 // Publish only the executable and its declared capability workspaces, never reservations.
 for (const folder of [
   "apps/honeyforge-tui",
-  "components/attention-inbox-client",
+  "components/attention-inbox",
   "components/planning-overview",
 ]) {
   await mkdir(`${destination}/${folder}`, { recursive: true });

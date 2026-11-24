@@ -1,6 +1,6 @@
-# Attention inbox client
+# Attention inbox
 
-The attention inbox client provides synthetic item observations and session-local
+The attention inbox provides synthetic item observations and session-local
 triage. Reading order and markers do not change publisher or execution policy.
 
 ## Language
