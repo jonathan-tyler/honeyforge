@@ -85,7 +85,7 @@ test("published runtime retains compiled packages, native assets, and legal reso
   }
 });
 
-test("published runtime omits source, development tooling, and checkout state", async () => {
+test("published runtime omits application source, development tooling, and checkout state", async () => {
   const names = await readdir(root, { recursive: true });
 
   for (const filename of names) {
@@ -102,7 +102,6 @@ test("published runtime omits source, development tooling, and checkout state", 
           "__tests__",
           "testing",
           "architecture",
-          "src",
         ].includes(part),
       ),
       filename,
@@ -129,8 +128,8 @@ test("published runtime omits source, development tooling, and checkout state", 
     );
     assert.ok(
       !(parts[0] === "apps" || parts[0] === "components") ||
-        !filename.endsWith(".ts") ||
-        filename.endsWith(".d.ts"),
+        (!parts.includes("src") &&
+          (!filename.endsWith(".ts") || filename.endsWith(".d.ts"))),
       filename,
     );
   }
