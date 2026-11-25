@@ -13,11 +13,12 @@ The product name, always lowercase.
 
 ## Capability contexts
 
-- [Attention inbox](components/attention-inbox/CONTEXT.md) owns item,
+- [Attention inbox](ui/components/attention-inbox/CONTEXT.md) owns item,
   group, importance, and session-local bookkeeping language.
-- [Planning overview](components/planning-overview/CONTEXT.md) owns observation,
+- [Planning overview](ui/components/planning-overview/CONTEXT.md) owns observation,
   recorded status, identity, and containment language.
-- [Terminal reading](apps/honeyforge-tui/CONTEXT.md) owns selection and reading
+- [Terminal reading](ui/apps/honeyforge-tui/CONTEXT.md) owns selection and reading
   interaction language.
 
-See [ownership and enforcement](docs/architecture.md) for implementation organization.
+The [UI context](ui/CONTEXT.md) collects these reading capabilities.
+See [ownership and enforcement](ui/docs/architecture.md) for implementation organization.

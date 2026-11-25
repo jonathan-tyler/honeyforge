@@ -55,7 +55,7 @@ const content = {
 };
 
 await writeFile(
-  "licensing/base-runtime.json",
+  "../licensing/base-runtime.json",
   await format(JSON.stringify(content), { parser: "json" }),
 );
 console.log(

@@ -36,18 +36,18 @@ if (packages.some((item) => item.license === "UNRESOLVED")) {
 }
 
 const content = await format(
-  JSON.stringify({ source: "package-lock.json", packages }),
+  JSON.stringify({ source: "ui/package-lock.json", packages }),
   { parser: "json" },
 );
 
 if (process.argv.includes("--check")) {
   assert.equal(
-    await readFile("licensing/dependencies.json", "utf8"),
+    await readFile("../licensing/dependencies.json", "utf8"),
     content,
     "Dependency license inventory is stale",
   );
   const base = JSON.parse(
-    await readFile("licensing/base-runtime.json", "utf8"),
+    await readFile("../licensing/base-runtime.json", "utf8"),
   );
   const containerfile = await readFile(
     "apps/honeyforge-tui/Containerfile",
@@ -65,7 +65,7 @@ if (process.argv.includes("--check")) {
     "Runtime-base license inventory identifies a different digest",
   );
   const additions = JSON.parse(
-    await readFile("licensing/runtime-additions.json", "utf8"),
+    await readFile("../licensing/runtime-additions.json", "utf8"),
   );
 
   assert.ok(
@@ -83,7 +83,7 @@ if (process.argv.includes("--check")) {
     );
   }
 } else {
-  await writeFile("licensing/dependencies.json", content);
+  await writeFile("../licensing/dependencies.json", content);
 }
 console.log(
   `Inventoried ${packages.length} locked distributions, including platform-optional packages.`,

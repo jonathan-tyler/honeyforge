@@ -87,9 +87,9 @@ def artifacts(container: str) -> None:
     process = subprocess.Popen(["podman", "export", container], stdout=subprocess.PIPE)
     assert process.stdout is not None
     names: set[str] = set()
-    sources = cast(list[dict[str, str]], json.loads(Path("licensing/sources.json").read_text()))
+    sources = cast(list[dict[str, str]], json.loads(Path("../licensing/sources.json").read_text()))
     expected = {f"app/licensing/sources/{source['name']}": source["sha256"] for source in sources}
-    additions = cast(dict[str, object], json.loads(Path("licensing/runtime-additions.json").read_text()))
+    additions = cast(dict[str, object], json.loads(Path("../licensing/runtime-additions.json").read_text()))
     runtime_files = cast(list[dict[str, str]], additions["files"])
 
     expected.update({entry["path"].lstrip("/"): entry["sha256"] for entry in runtime_files})

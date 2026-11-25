@@ -2,8 +2,9 @@
   "name": "honeyforge TUI",
   "build": {
     "dockerfile": "../../apps/honeyforge-tui/Containerfile",
-    "context": "../..",
-    "target": "development"
+    "context": "../../..",
+    "target": "development",
+    "options": ["--ignorefile=ui/.containerignore"]
   },
   "workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}",
   "workspaceMount": "source=${localWorkspaceFolder},target=/workspaces/${localWorkspaceFolderBasename},type=bind",
@@ -11,5 +12,5 @@
   "containerUser": "nonroot",
   "updateRemoteUserUID": true,
   "runArgs": ["--userns=keep-id", "--security-opt=no-new-privileges"],
-  "postCreateCommand": "bash .devcontainer/honeyforge-tui/post-create.sh"
+  "postCreateCommand": "bash ui/.devcontainer/honeyforge-tui/post-create.sh"
 }

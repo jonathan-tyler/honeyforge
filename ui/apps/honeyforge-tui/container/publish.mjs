@@ -11,7 +11,7 @@ await mkdir(`${destination}/home`, { recursive: true });
 await cp("package.json", `${destination}/package.json`);
 await cp("package-lock.json", `${destination}/package-lock.json`);
 
-// Publish only the executable and its declared capability workspaces, never reservations.
+// Publish only the executable and its declared capability workspaces.
 for (const folder of [
   "apps/honeyforge-tui",
   "components/attention-inbox",
@@ -68,15 +68,15 @@ for (const resource of [
 await rm(`${destination}/package-lock.json`);
 
 for (const filename of ["LICENSE.md", "THIRD_PARTY_NOTICES.md"]) {
-  await cp(filename, `${destination}/${filename}`);
+  await cp(`../${filename}`, `${destination}/${filename}`);
 }
 
-await cp("licensing", `${destination}/licensing`, {
+await cp("../licensing", `${destination}/licensing`, {
   recursive: true,
   filter: (source) => !source.endsWith(".mjs"),
 });
 await mkdir(`${destination}/licensing/sources`, { recursive: true });
-const sources = JSON.parse(await readFile("licensing/sources.json", "utf8"));
+const sources = JSON.parse(await readFile("../licensing/sources.json", "utf8"));
 
 for (const source of sources) {
   console.log(`Downloading corresponding source: ${source.name}`);

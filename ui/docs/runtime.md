@@ -6,39 +6,50 @@ development checks do not establish that the independent runtime image is ready.
 
 ## Build and verification
 
-Use `apps/honeyforge-tui/Containerfile` with the repository root as build context.
+Use `ui/apps/honeyforge-tui/Containerfile` with the repository root as build context
+and explicitly select `ui/.containerignore`.
 The repository-presented development configuration is
-`.devcontainer/honeyforge-tui/devcontainer.json`; select it explicitly as described
-in [development.md](development.md). Shared TypeScript orchestration and architecture
-enforcement stay at root, while publishing and native verification live under
-`apps/honeyforge-tui/container/`.
+`ui/.devcontainer/honeyforge-tui/devcontainer.json`; select it explicitly as described
+in [development.md](development.md). TypeScript orchestration and architecture
+enforcement belong to `ui/`, while publishing and native verification live under
+`ui/apps/honeyforge-tui/container/`. Root legal resources are explicit build inputs,
+not a shared business dependency.
 
-Inside development, `npm run publish:runtime` restores production dependencies into
-`output/runtime/`, retaining compiled app/component workspace paths, native assets,
+Inside development from `ui/`, build first with `npm run build`, then
+`npm run publish:runtime` restores production dependencies into `ui/output/runtime/`
+(repository-relative), retaining compiled app/component workspace paths, native assets,
 notices, and checksum-verified corresponding sources. It does not copy source,
-tests, reservations, or development tooling. The compiler-only TypeScript peer is
+tests, unrelated projects, or development tooling. The compiler-only TypeScript peer is
 removed after restoration, along with OpenTUI's test payloads; the required
 `web-tree-sitter` peer, runtime libraries, and grammar assets remain. The image starts
 `/app/apps/honeyforge-tui/dist/main.js` directly with Node's FFI switch.
 
+Run `npm run check:runtime` from `ui/` after publishing for socket-free installed
+artifact checks: compiled packages, native/grammar assets, notices, source hashes,
+development-content exclusions, and planning-startup rejection before terminal
+construction. This does not launch a runtime image, exercise native rendering,
+or establish that the authored development definition builds or launches.
+
 On the host, build the independent runtime with an isolated local tag:
 
 ```sh
-podman build --file apps/honeyforge-tui/Containerfile --target runtime \
+podman build --ignorefile ui/.containerignore \
+  --file ui/apps/honeyforge-tui/Containerfile --target runtime \
   --tag localhost/honeyforge-preview:runtime .
 podman run --rm -it localhost/honeyforge-preview:runtime --scenario initial
 ```
 
 For exact-candidate verification, commit first, launch the selected development
 definition, then use the host orchestration interface below. Supply full immutable
-commit IDs, the exact development container ID and mounted repository path, and a
+commit IDs, the exact development container ID and mounted UI project path, and a
 runtime tag owned by this verification run. The checker requires clean host and
 mounted worktrees and never changes Git exclusions. Host prerequisites include
 Linux Python 3.14+, Podman, shellcheck, script, timeout, curl, and jq.
 
 ```sh
+cd ui
 bash apps/honeyforge-tui/container/verify.sh \
-  "$BASE_REVISION" "$RESULT_REVISION" "$DEV_CONTAINER" "$CONTAINER_WORKSPACE" \
+  "$BASE_REVISION" "$RESULT_REVISION" "$DEV_CONTAINER" "$CONTAINER_UI_WORKSPACE" \
   localhost/honeyforge-preview:runtime
 ```
 
@@ -70,8 +81,8 @@ restoration, and artifact exclusions. The development PTY check is not a substit
 Retain production package directories, original notices, native assets, and verified
 corresponding-source archives. The native package includes statically linked FFmpeg;
 its source archives are for LGPL compliance, not development tooling. See
-[third-party notices](../THIRD_PARTY_NOTICES.md) and
-[relinking](../licensing/relinking.md) before redistributing or slimming an image.
+[third-party notices](../../THIRD_PARTY_NOTICES.md) and
+[relinking](../../licensing/relinking.md) before redistributing or slimming an image.
 Retain base-image notices and the ICU provenance in `licensing/runtime-additions.json`.
 `npm run check:licenses` checks source-stage inventories and installed ICU data, not
 the contents or licensing completeness of an unbuilt final artifact.

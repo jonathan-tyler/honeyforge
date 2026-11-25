@@ -2,10 +2,11 @@
 
 The optional terminal host owns presentation, composition, startup, package metadata,
 and app tests under `apps/honeyforge-tui/`. Cohesive capabilities live under
-`components/`; root owns workspace orchestration, shared compiler options, the locked
-install, and repository-wide enforcement in `architecture/`, not product policy.
-The reserved `apps/attention-inbox/` and `components/dispatch/` directories have
-only empty `.keep` files; they define no provider, executable, or contract.
+`components/`. These paths are relative to the independently owned `ui/` project,
+which owns workspace orchestration, compiler options, the locked install, and
+TypeScript enforcement in `architecture/`, not product policy. Repository-wide
+product context, licensing inventories, and attribution remain at the repository
+root. There is no repository-wide runtime dependency set or shared business package.
 
 ## Attention inbox
 
@@ -39,11 +40,10 @@ a provider schema. Each construction is fresh and disposal cancels pending arriv
 To replace the fake, implement the core-owned source and select it through a
 component-owned factory; do not expose provider types through the ordinary surface.
 
-This single business component owns its public contract, core policy and ports,
-driven adapters, and tests. Future HTTP/MCP driving adapters, startup, and composition
-belong in `apps/attention-inbox/`, whose future npm identity is
-`@honeyforge/attention-inbox`. That app remains an empty reservation, not a provider
-implementation or a published service.
+This UI component owns its public contract, core policy and ports, synthetic
+driven adapter, and tests. It does not provide an HTTP/MCP service. Independent
+attention-inbox and dispatch projects are not implemented here; no empty source
+trees reserve those capabilities inside the UI project.
 
 `apps/honeyforge-tui/src/terminal/` drives that ordinary surface. It owns selection identity, reading
 position, Unicode display-width framing, responsive layout, and native renderer
@@ -105,7 +105,7 @@ Factories select concrete adapters, explicitly return public component contracts
 and are accessible only from an app's `src/composition.ts`. Core owns policy and outward
 ports; infrastructure implements them, never the reverse.
 
-The root TypeScript project has no source and references the app and components.
+The UI-root TypeScript project has no source and references the app and components.
 Each app compiles only its own `src/`, with app-owned output under `dist/`.
 Host compilation excludes component source and references component projects;
 components compile their own root, core, and infrastructure files. Component tests

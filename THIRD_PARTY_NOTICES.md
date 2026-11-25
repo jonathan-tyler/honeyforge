@@ -9,7 +9,8 @@ No third-party source snippets are copied into the application.
 third-party direct/transitive distribution, including development and platform-optional packages:
 exact version, registry origin, integrity, affected path, license, attribution location,
 inclusion, and modifications. Regenerate inside development with
-`node licensing/inventory.mjs` after changing the lockfile; review new permissions.
+`node licensing/inventory.mjs` from `ui/` after changing `ui/package-lock.json`;
+review new permissions. Paths within the inventory are UI-project-relative.
 
 The runtime retains runtime dependency libraries, original copyright/license files,
 and assets. Development packages, OpenTUI's test declarations/test-only entrypoint,
@@ -80,7 +81,7 @@ modifications are permitted; no honeyforge restriction overrides these rights.
 
 The independent Hummingbird Node runtime base retains its original layers, RPM
 metadata, and available notices in place; nothing is stripped by honeyforge. The
-app-owned `apps/honeyforge-tui/Containerfile` pins its exact linux/amd64 identity. Publisher source, package
+app-owned `ui/apps/honeyforge-tui/Containerfile` pins its exact linux/amd64 identity. Publisher source, package
 licenses, SBOM, and vulnerability data are available from
 <https://api-hummingbird.hummingbird-project.io/v1/images/nodejs> and
 <https://gitlab.com/redhat/hummingbird/containers>. Base software is not
@@ -90,7 +91,7 @@ refreshing either image digest.
 [`licensing/base-runtime.json`](licensing/base-runtime.json) records the publisher's
 linux/amd64 runtime-package inventory, versions, licenses, purls, and source-RPM
 identities for that base digest. Regenerate with
-`node licensing/base-inventory.mjs <exact-default-tag>` after refreshing the base.
+`node licensing/base-inventory.mjs <exact-default-tag>` from `ui/` after refreshing the base.
 Its npm license remains at `/usr/lib/node_modules_26/npm/LICENSE`; no
 `/usr/share/licenses` tree is provided by the selected base. This inventory and
 publisher source links do not assert that every inherited package has a standalone

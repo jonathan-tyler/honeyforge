@@ -1,5 +1,5 @@
 {
-  "source": "package-lock.json",
+  "source": "ui/package-lock.json",
   "packages": [
     {
       "name": "@cacheable/memory",

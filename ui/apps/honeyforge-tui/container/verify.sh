@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if [[ "$#" -ne 5 ]]; then
-    printf 'Usage: bash apps/honeyforge-tui/container/verify.sh BASE RESULT DEV_CONTAINER CONTAINER_WORKSPACE RUNTIME_TAG\n' >&2
+    printf 'Usage (from ui/): bash apps/honeyforge-tui/container/verify.sh BASE RESULT DEV_CONTAINER CONTAINER_UI_WORKSPACE RUNTIME_TAG\n' >&2
     exit 2
 fi
 
@@ -53,7 +53,7 @@ run podman exec --workdir "$container_workspace" "$dev_container" npm audit --om
 run development_start
 run shellcheck apps/honeyforge-tui/container/verify.sh .devcontainer/honeyforge-tui/post-create.sh
 run bash -n apps/honeyforge-tui/container/verify.sh .devcontainer/honeyforge-tui/post-create.sh
-run podman build --no-cache --file apps/honeyforge-tui/Containerfile --target runtime --label "org.opencontainers.image.revision=$result_revision" -t "$runtime_tag" .
+run podman build --no-cache --ignorefile .containerignore --file apps/honeyforge-tui/Containerfile --target runtime --label "org.opencontainers.image.revision=$result_revision" -t "$runtime_tag" ..
 runtime_image="$(podman image inspect --format '{{.Id}}' "$runtime_tag")"
 run podman image inspect --format '{{.Id}} {{.Architecture}} {{.Os}} {{.Config.User}} {{json .Config.Entrypoint}} {{index .Config.Labels "org.opencontainers.image.revision"}}' "$runtime_image"
 run python3 apps/honeyforge-tui/container/tests/runtime_smoke.py --image "$runtime_image" --dev-container "$dev_container" --workspace "$container_workspace"

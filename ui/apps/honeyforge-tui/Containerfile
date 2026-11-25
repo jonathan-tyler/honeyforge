@@ -5,9 +5,9 @@ ENV HOME=/home/nonroot
 
 USER 0
 RUN groupadd --gid 1000 nonroot && useradd --uid 1000 --gid 1000 --create-home --home-dir /home/nonroot --shell /bin/bash nonroot && \
-    install -d -o nonroot -g nonroot /workspace /opt/honeyforge-tools /workspaces
+    install -d -o nonroot -g nonroot /workspace /workspace/ui /opt/honeyforge-tools /workspaces
 
-WORKDIR /workspace
+WORKDIR /workspace/ui
 
 FROM build-base AS development
 
@@ -16,7 +16,7 @@ ENV PATH=/opt/honeyforge-tools/node_modules/.bin:$PATH
 # Git is needed to verify the mounted checkout, not by the independent runtime.
 RUN microdnf install -y git-core && microdnf clean all
 
-COPY --chown=nonroot:nonroot package.json package-lock.json /opt/honeyforge-tools/
+COPY --chown=nonroot:nonroot ui/package.json ui/package-lock.json /opt/honeyforge-tools/
 USER nonroot
 RUN cd /opt/honeyforge-tools && npm ci && npm cache clean --force
 
@@ -24,7 +24,9 @@ CMD ["sleep", "infinity"]
 
 FROM build-base AS build
 
-COPY --chown=nonroot:nonroot . .
+COPY --chown=nonroot:nonroot ui/ ./
+COPY --chown=nonroot:nonroot LICENSE.md THIRD_PARTY_NOTICES.md /workspace/
+COPY --chown=nonroot:nonroot licensing/ /workspace/licensing/
 
 USER nonroot
 RUN npm ci && npm run verify && node apps/honeyforge-tui/container/publish.mjs && npm cache clean --force
@@ -36,7 +38,7 @@ ENV HOME=/app/home
 ENV NODE_ICU_DATA=/usr/share/node-26/icudata
 WORKDIR /app
 
-COPY --from=build --chown=65532:65532 /workspace/output/runtime/ /app/
+COPY --from=build --chown=65532:65532 /workspace/ui/output/runtime/ /app/
 
 # Grapheme segmentation requires the matching full ICU data, absent from the default base.
 COPY --from=build /usr/share/node-26/icudata/ /usr/share/node-26/icudata/

@@ -9,23 +9,26 @@ From the repository root:
 
 ```sh
 devcontainer up --docker-path podman --docker-compose-path podman-compose \
-  --workspace-folder "$PWD" --config .devcontainer/honeyforge-tui/devcontainer.json
+  --workspace-folder "$PWD" --config ui/.devcontainer/honeyforge-tui/devcontainer.json
 devcontainer exec --docker-path podman --docker-compose-path podman-compose \
-  --workspace-folder "$PWD" --config .devcontainer/honeyforge-tui/devcontainer.json \
-  npm run verify
+  --workspace-folder "$PWD" --config ui/.devcontainer/honeyforge-tui/devcontainer.json \
+  npm --prefix ui run verify
 ```
 
 The development target restores pinned tools in `/opt/honeyforge-tools`, placing
 `tsc`, `tsserver`, and `typescript-language-server` on PATH. The lifecycle hook
-runs `npm ci` in the mounted repository. `nonroot` has a real writable home;
+runs `npm --prefix ui ci` in the mounted repository. `nonroot` has a real writable home;
 the CLI aligns its identity with the host user. Only this repository is mounted.
-The selected definition uses the app-owned `apps/honeyforge-tui/Containerfile` with
-the whole repository as its build context. Lifecycle resources live beside the
-configuration. Restore the mounted source with `npm ci` after lockfile changes.
+The selected definition uses `ui/apps/honeyforge-tui/Containerfile` with the
+repository as its build context and `ui/.containerignore` as its explicit filter.
+Only UI source and root legal resources are copied into build stages; independent
+project source is not consumed. Lifecycle resources live beside the configuration.
+Restore the mounted UI source with `npm --prefix ui ci` after lockfile changes.
 
 ## Quality tasks
 
-Run these **inside development**, using CLI `exec` as above:
+Run these **inside development from `ui/`**, or use `npm --prefix ui` from the
+repository root as above. The repository root has no npm workspace or dependency set.
 
 - `npm ci`: clean, locked dependency restoration, including native optional packages.
 - `npm run build`: composite ESM compilation and production architecture checks.
@@ -42,7 +45,8 @@ Run these **inside development**, using CLI `exec` as above:
 - `python3 apps/honeyforge-tui/tests/terminal_smoke.py`: optional direct development
   PTY exercise of the compiled app, using the available system interpreter without
   third-party Python packages. This does not verify an independent runtime image.
-- `npm run verify`: all of the above checks in fail-fast order.
+- `npm run verify`: build, typecheck, lint, formatting, tests, architecture, LSP,
+  and license checks in fail-fast order; excludes the optional PTY exercise.
 - `npm start`: compiled fake-backed attention inbox with Node's experimental FFI switch.
   Enter an interactive container terminal first; use q to quit. No MCP or database.
 
@@ -121,11 +125,11 @@ source format, or connector-loading interface.
 ## Runtime verification and dependency maintenance
 
 Read [runtime.md](runtime.md) for independent runtime packaging and host-native checks.
-Generated artifacts belong in `output/` or `tests/output/`; neither is source.
+Generated artifacts belong in `ui/output/` or `ui/tests/output/`; neither is source.
 Native distribution directories and licenses must survive production restoration.
 
-After updating dependencies, regenerate `licensing/dependencies.json` with
-`node licensing/inventory.mjs`, review all license/provenance changes, and run
+After updating dependencies, regenerate root-owned `licensing/dependencies.json`
+with `node licensing/inventory.mjs` from `ui/`, review all license/provenance changes, and run
 `npm audit` and `npm audit --omit=dev`. Audit results are observations, not a
 substitute for applicability triage. Do not blindly apply breaking audit fixes.
 Refresh Hummingbird's catalog, platform manifests, SBOM, and vulnerability data
