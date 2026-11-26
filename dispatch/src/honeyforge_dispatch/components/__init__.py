@@ -1,0 +1,1 @@
+"""Capability-owned application components."""

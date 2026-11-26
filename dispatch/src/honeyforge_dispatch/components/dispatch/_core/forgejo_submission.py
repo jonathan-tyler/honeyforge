@@ -1,0 +1,13 @@
+from typing import Protocol
+
+from .assignment_records import AssignmentRecord
+
+
+class ForgejoSubmission(Protocol):
+    def source_exists(self, repository: str, commit: str) -> bool: ...
+
+    def create_issue(self, record: AssignmentRecord) -> int: ...
+
+    def request_dispatch(self, issue_number: int) -> bool: ...
+
+    def dispatch_requested(self, issue_number: int) -> bool: ...

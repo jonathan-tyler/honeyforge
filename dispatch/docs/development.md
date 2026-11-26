@@ -24,19 +24,23 @@ checkout and home. It has no container engine or mounted runtime socket.
 
 ## Project commands
 
-Inside the container, change to `dispatch/`. Create a project environment with
-`uv venv --python python3.13` and use `.venv/bin/python` directly. Run checks on
-the relevant source or test paths:
+Inside the container, change to `dispatch/`. Install the locked project and its
+development dependencies with `uv sync --locked --python python3.13`. Use the
+project environment directly. Run checks on the relevant source or test paths:
 
 ```sh
-ruff check <paths>
-ruff format --check <paths>
-basedpyright <paths>
-pytest <test-paths>
+.venv/bin/ruff check <paths>
+.venv/bin/ruff format --check <paths>
+.venv/bin/basedpyright
+.venv/bin/lint-imports --no-cache
+.venv/bin/pytest <test-paths>
 ```
 
 Python, Git, uv and these check tools are installed by the environment definition.
 The Python language server is available as `basedpyright-langserver --stdio`.
+
+See [submission and inspection](application.md) for application configuration,
+the component boundary checks and regular-wheel verification.
 
 ## Rebuild and shutdown
 
