@@ -7,6 +7,8 @@ name = "honeyforge-dispatch"
 version = "0.1.0"
 description = "Bounded MCP submission and inspection for honeyforge dispatch"
 requires-python = ">=3.13"
+license = "MIT"
+license-files = ["LICENSE.md"]
 dependencies = ["fastmcp>=3.0,<4", "httpx>=0.28,<1", "pydantic>=2.12,<3"]
 
 [project.scripts]
@@ -24,6 +26,12 @@ dev = [
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/honeyforge_dispatch"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+  "/src", "/tests", "/architecture", "/docs", "/.python-version", "/uv.lock",
+  "/pyproject.toml", "/LICENSE.md",
+]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
