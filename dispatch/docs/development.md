@@ -42,6 +42,28 @@ devcontainer up --docker-path podman --docker-compose-path podman-compose \
 Record the `containerId` returned by `up`. Stop that exact container from the host
 with `podman stop <containerId>` when finished; preserve it for later reuse.
 
+### Direct Podman launch
+
+If the Dev Container CLI waits indefinitely after `Container started`, stop its
+container before retrying. A direct Podman launch avoids that startup wait while
+preserving the same image, non-root account, workspace and socket-free boundary:
+
+```sh
+podman build --target development -t localhost/honeyforge-dispatch \
+  -f dispatch/.devcontainer/Containerfile dispatch/.devcontainer
+container_id=$(podman create --userns=keep-id:uid=1000,gid=1000 \
+  --security-opt=no-new-privileges --security-opt=label=disable \
+  --mount "source=$PWD,target=/workspaces/$(basename "$PWD"),type=bind" \
+  --workdir "/workspaces/$(basename "$PWD")" localhost/honeyforge-dispatch)
+podman start "$container_id"
+podman exec -it "$container_id" bash
+podman stop "$container_id"
+```
+
+The explicit keep-id mapping aligns the image account with the invoking host
+user even when their numeric IDs differ. This route does not run Dev Container
+lifecycle hooks; none are configured. It is not a fix for CLI startup waiting.
+
 ## Ordinary development boundary
 
 The container runs as `nonroot` with UID alignment and no-new-privileges. It mounts
