@@ -7,14 +7,14 @@ ENV HOME=/home/nonroot \
     UV_LINK_MODE=copy
 
 USER 0
-RUN dnf install -y git gcc make python3.13-devel \
+RUN dnf install -y git \
     && dnf clean all
 RUN python3.13 -m venv /opt/tools \
     && /opt/tools/bin/pip install --no-cache-dir \
         uv==0.13.10 ruff==0.17.6 pytest==9.2.0 basedpyright==1.40.2
 
-RUN groupadd --gid 1000 nonroot \
-    && useradd --uid 1000 --gid nonroot --create-home --shell /bin/bash nonroot
+RUN groupadd nonroot \
+    && useradd --gid nonroot --create-home --shell /bin/bash nonroot
 
 USER nonroot
 WORKDIR /workspaces
