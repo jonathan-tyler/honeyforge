@@ -5,3 +5,4 @@ dist/
 /ui/tests/output/
 /.ingress/
 /.egress/
+/output/
