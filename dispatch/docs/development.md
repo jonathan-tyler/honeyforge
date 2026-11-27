@@ -34,6 +34,7 @@ uv lock --check
 .venv/bin/ruff check src tests architecture
 .venv/bin/basedpyright
 .venv/bin/lint-imports --no-cache
+mkdir -p ../output
 .venv/bin/pytest -q --basetemp ../output/dispatch-tests
 uv pip check --python .venv/bin/python
 ```
