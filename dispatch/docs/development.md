@@ -24,9 +24,9 @@ checkout and home. It has no container engine or mounted runtime socket.
 
 ## Project commands
 
-Inside the container, change to `dispatch/`. Install the locked project and its
-development dependencies with `uv sync --locked --python python3.13`. Use the
-project environment directly. Run these independently selectable checks:
+Inside the container, change to `dispatch/`. Run
+`uv sync --locked --python python3.13` to install the project and its locked
+check tools in `.venv`. Run these independently selectable checks:
 
 ```sh
 uv lock --check
@@ -39,8 +39,8 @@ mkdir -p ../output
 uv pip check --python .venv/bin/python
 ```
 
-Python, Git, uv and these check tools are installed by the environment definition.
-The Python language server is available as `basedpyright-langserver --stdio`.
+The container provides Python, Git, uv, and the `basedpyright-langserver --stdio`
+language server.
 
 See [submission and inspection](application.md) for operator configuration and
 [Dispatch internals](components/dispatch.md) for component ownership.
