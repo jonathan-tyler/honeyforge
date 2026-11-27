@@ -1,4 +1,4 @@
-# Dispatch development environment
+# Dispatch development
 
 ## Enter the environment
 
@@ -26,21 +26,45 @@ checkout and home. It has no container engine or mounted runtime socket.
 
 Inside the container, change to `dispatch/`. Install the locked project and its
 development dependencies with `uv sync --locked --python python3.13`. Use the
-project environment directly. Run checks on the relevant source or test paths:
+project environment directly. Run these independently selectable checks:
 
 ```sh
-.venv/bin/ruff check <paths>
-.venv/bin/ruff format --check <paths>
+uv lock --check
+.venv/bin/ruff format --check src tests architecture
+.venv/bin/ruff check src tests architecture
 .venv/bin/basedpyright
 .venv/bin/lint-imports --no-cache
-.venv/bin/pytest <test-paths>
+.venv/bin/pytest -q --basetemp ../output/dispatch-tests
+uv pip check --python .venv/bin/python
 ```
 
 Python, Git, uv and these check tools are installed by the environment definition.
 The Python language server is available as `basedpyright-langserver --stdio`.
 
-See [submission and inspection](application.md) for application configuration,
-the component boundary checks and regular-wheel verification.
+See [submission and inspection](application.md) for operator configuration and
+[Dispatch internals](components/dispatch.md) for component ownership.
+
+The MCP tests exercise FastMCP against a substituted Forgejo HTTP transport and
+local SQLite. The architecture fixtures exercise Import Linter against valid
+and invalid package copies. These checks do not establish live Forgejo or
+Runner compatibility.
+
+## Verify distribution artifacts
+
+From `dispatch/`, build the wheel and source distribution:
+
+```sh
+uv build --out-dir ../output/dispatch-dist
+```
+
+Inspect both archives for the project-local `LICENSE.md` and verify that the
+source distribution contains the maintained `docs/`. To check the regular wheel,
+install it with its declared dependencies and the locked pytest and pytest-asyncio
+versions into a fresh Python 3.13 environment under repository-root `output/`.
+From outside the source tree, run that environment's pytest against
+`dispatch/tests/` with `HONEYFORGE_REQUIRE_WHEEL=1`. Do not use an editable
+install or add `src/` to `PYTHONPATH`. Run the architecture fixtures separately
+in the development environment.
 
 ## Rebuild and shutdown
 

@@ -1,10 +1,12 @@
 # Project context: honeyforge
 
-The honeyforge product provides attention and workspace reading capabilities.
-Its optional terminal app currently presents a synthetic attention inbox; neutral
-planning observations remain available as a component without a built-in source.
-Neither capability defines real publishing, persistence, publisher impact, or
-execution policy.
+The honeyforge product provides attention and workspace reading capabilities
+alongside dispatch intake. Its optional terminal app presents a synthetic attention
+inbox; neutral planning observations have no built-in source. Dispatch accepts
+work for a pinned source commit but does not run it or collect its results.
+
+See the [product architecture](docs/architecture.md) for project ownership and
+the intended execution handoff.
 
 ## Language
 
@@ -20,5 +22,4 @@ The product name, always lowercase.
 - [Terminal reading](ui/apps/honeyforge-tui/CONTEXT.md) owns selection and reading
   interaction language.
 
-The [UI context](ui/CONTEXT.md) collects these reading capabilities.
-See [ownership and enforcement](ui/docs/architecture.md) for implementation organization.
+The [UI context](ui/CONTEXT.md) collects the reading capabilities.
