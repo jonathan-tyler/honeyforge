@@ -1,0 +1,22 @@
+# Source: Hummingbird Python 3.13.18-builder, stream 3.13, linux/amd64.
+FROM registry.access.redhat.com/hi/python@sha256:e33d65c9aea5c237cee405a28a8af2145af830c3286bace1eb7a822a6565db25 AS development
+
+ENV HOME=/home/nonroot \
+    PATH=/opt/uv/bin:$PATH \
+    UV_PYTHON_DOWNLOADS=never \
+    UV_PYTHON=python3.13 \
+    UV_LINK_MODE=copy
+
+USER 0
+RUN dnf install -y git && dnf clean all \
+    && groupadd --gid 1000 nonroot \
+    && useradd --uid 1000 --gid 1000 --create-home --shell /bin/bash nonroot \
+    && python3.13 -m venv /opt/uv
+
+COPY uv-requirements.txt /tmp/uv-requirements.txt
+RUN /opt/uv/bin/pip install --no-cache-dir --require-hashes -r /tmp/uv-requirements.txt \
+    && rm /tmp/uv-requirements.txt
+
+USER nonroot
+WORKDIR /home/nonroot
+CMD ["sleep", "infinity"]
