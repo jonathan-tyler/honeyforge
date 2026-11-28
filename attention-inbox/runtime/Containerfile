@@ -1,0 +1,45 @@
+# Source: Hummingbird python 3.13.18-builder, stream 3.13, linux/amd64.
+FROM registry.access.redhat.com/hi/python@sha256:883fc90449208fe0c73c5d8bbde70a09eb3c9fdda979c0ed0d20427b5cd1bb6e AS build-base
+
+ENV UV_PYTHON_DOWNLOADS=never \
+    UV_PYTHON=/usr/bin/python3.13 \
+    UV_PROJECT_ENVIRONMENT=/opt/attention \
+    UV_LINK_MODE=copy
+
+USER 0
+RUN python3.13 -m venv /opt/uv \
+    && /opt/uv/bin/pip install --no-cache-dir uv==0.13.7
+WORKDIR /build
+COPY pyproject.toml uv.lock ./
+RUN /opt/uv/bin/uv sync --locked --no-dev --no-install-project
+
+FROM build-base AS build
+COPY NOTICE.md ./
+COPY architecture/ architecture/
+COPY src/ src/
+COPY tests/ tests/
+RUN /opt/uv/bin/uv sync --locked --no-dev --no-editable \
+    && mkdir /data && chown 65532:65532 /data
+
+FROM build AS test
+RUN /opt/uv/bin/uv sync --locked --no-editable
+COPY runtime/network_tests.py /checks/test_network.py
+COPY runtime/storage_fault.py /checks/storage_fault.py
+COPY runtime/state_transfer.py /checks/state_transfer.py
+COPY runtime/snapshot.py /checks/snapshot.py
+USER 65532:65532
+WORKDIR /checks
+ENTRYPOINT ["/opt/attention/bin/python", "-m", "pytest", "-q", "/checks/test_network.py"]
+
+# Source: Hummingbird python 3.13.18 default, stream 3.13, linux/amd64.
+FROM registry.access.redhat.com/hi/python@sha256:d2073ec87a113cfd52711db4d2db7c242d915a774d6e9756a594b1ee1c6e1530 AS runtime
+
+ENV ATTENTION_DB_PATH=/data/attention.sqlite \
+    PYTHONDONTWRITEBYTECODE=1
+
+COPY --from=build /opt/attention /opt/attention
+COPY --from=build --chown=65532:65532 /data /data
+USER 65532:65532
+WORKDIR /tmp
+EXPOSE 8080
+ENTRYPOINT ["/opt/attention/bin/attention-server"]

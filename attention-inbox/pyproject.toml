@@ -3,6 +3,7 @@ name = "attention-inbox"
 version = "0.1.0"
 description = "Durable attention inbox publication and inspection"
 requires-python = ">=3.13,<3.14"
+license-files = ["NOTICE.md"]
 dependencies = [
     "fastapi>=0.128,<1",
     "fastmcp>=3.4,<4",
@@ -12,9 +13,25 @@ dependencies = [
     "uvicorn>=0.38,<1",
 ]
 
+[project.scripts]
+attention-server = "attention_inbox.apps.server.main:main"
+
 [build-system]
 requires = ["hatchling==1.29.0"]
 build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/attention_inbox"]
+exclude = ["**/tests/**"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "/src/**", "/architecture/**", "/tests/**", "/runtime/**", "/docs/**",
+    "/CONTEXT.md", "/NOTICE.md", "/pyproject.toml", "/uv.lock", "/.containerignore",
+]
+
+[tool.hatch.build.hooks.custom]
+path = "architecture/build_hook.py"
 
 [dependency-groups]
 dev = [
@@ -41,9 +58,11 @@ select = ["E", "F", "I", "UP", "B", "ASYNC"]
 [tool.pyright]
 pythonVersion = "3.13"
 typeCheckingMode = "strict"
+include = ["tests", "src", "architecture", "runtime"]
 venvPath = "."
 venv = ".venv"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests", "src/attention_inbox/components", "architecture/tests", "runtime/tests"]

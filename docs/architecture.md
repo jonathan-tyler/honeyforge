@@ -13,6 +13,10 @@ projects to release together.
   [development guide](../dispatch/docs/development.md)
   links to the Python project's checks and component documentation. Dispatch
   does not depend on the UI.
+- [Attention Inbox operations](../attention-inbox/docs/operations.md) covers
+  durable publication over MCP and direct HTTP inspection and triage. The
+  [Python project](../attention-inbox/docs/development.md) builds independently;
+  the terminal preview still uses synthetic data and does not depend on it.
 
 ## Package by component
 
