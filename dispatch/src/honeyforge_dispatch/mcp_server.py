@@ -77,8 +77,8 @@ def create_mcp_server(component: DispatchComponent) -> FastMCP:
     def get_assignment(assignment_id: AssignmentId) -> dict[str, object]:
         """Observe a known opaque assignment ID without writes, launch, repair or
         reset. Local authoritative absence is not_found, dependency failure is not
-        absence. State is waiting only for an observed dispatch request, otherwise
-        unknown; this slice does not claim running/finished/failed execution.
+        absence. Waiting requires an observed dispatch request. Finished describes
+        the task, not arrival of either output.
         False stop_confirmed proves neither stop nor activity. Source and packet
         availability are independent of state/local existence; unconfirmed stop
         withholds cleanup and a retention deadline. Retention starts only after
@@ -102,9 +102,9 @@ def create_mcp_server(component: DispatchComponent) -> FastMCP:
         cursor: Cursor | None = None,
     ) -> dict[str, object]:
         """Read output availability (default summary), report text pages or packet
-        files for a known ID. This slice reports NOT READY, never completed empty
-        output. No arbitrary-file reads, inline binaries, tokens or secret URLs.
-        Future ready pages are bounded to 16 KiB UTF-8 text or 50 file entries;
+        files for a known ID. Content is returned only for a readable published
+        packet. No arbitrary-file reads, inline binaries, tokens or secret URLs.
+        Pages are bounded to 16 KiB UTF-8 text or 50 file entries;
         complete reports to 256 KiB and packets to 20 MiB/256 regular files.
         Cursors bind view/content snapshot; invalid/expired cursors fail, not mix
         pages. Source location/result_ref/head_commit and packet artifact_location/

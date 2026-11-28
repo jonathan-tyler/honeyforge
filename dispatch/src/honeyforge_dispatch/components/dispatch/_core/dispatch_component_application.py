@@ -1,11 +1,15 @@
 from uuid import uuid4
 
+from .assignment_execution import AssignmentExecution
+from .assignment_readback import AssignmentReadback
 from .assignment_records import AssignmentRecord, AssignmentRecords, DispatchUnavailable
 from .dispatch_contracts import (
+    AssignmentEvent,
     AssignmentObservation,
     AssignmentResult,
     AssignmentSubmission,
     DispatchOptions,
+    EventOutcome,
     PacketAvailability,
     ResultView,
     SourceAvailability,
@@ -21,10 +25,16 @@ class DispatchComponentApplication:
         catalog: SourceCatalog,
         records: AssignmentRecords,
         forgejo: ForgejoSubmission,
+        dispatch_namespace: str,
+        readback: AssignmentReadback,
+        execution: AssignmentExecution | None,
     ) -> None:
         self._catalog = catalog
         self._records = records
         self._forgejo = forgejo
+        self._dispatch_namespace = dispatch_namespace
+        self._readback = readback
+        self._execution = execution
 
     def get_dispatch_options(self, cursor: str | None = None) -> DispatchOptions:
         return self._catalog.page(cursor)
@@ -47,7 +57,12 @@ class DispatchComponentApplication:
                     outcome="rejected", message="Source commit could not be verified"
                 )
 
-            record = AssignmentRecord(uuid4().hex, submission)
+            record = AssignmentRecord(
+                uuid4().hex,
+                submission,
+                source_repository=source.repository,
+                dispatch_namespace=self._dispatch_namespace,
+            )
             self._records.preserve(record)
         except DispatchUnavailable:
             return SubmissionOutcome(
@@ -93,22 +108,43 @@ class DispatchComponentApplication:
 
     def get_assignment(self, assignment_id: str) -> AssignmentObservation:
         record = self._records.read(assignment_id)
+        attempt = self._records.read_attempt(assignment_id)
+
+        if attempt is not None:
+            self._check_binding(record)
+            return self._readback.observe(record, attempt)
+
+        return self._waiting(record)
+
+    def handle_assignment_event(self, event: AssignmentEvent) -> EventOutcome:
+        if self._execution is None:
+            raise DispatchUnavailable("Assignment execution is not configured")
+
+        return self._execution.handle(event)
+
+    def _check_binding(self, record: AssignmentRecord) -> None:
+        if record.dispatch_namespace != self._dispatch_namespace:
+            raise DispatchUnavailable("Assignment belongs to another Dispatch origin")
+
+    def _waiting(self, record: AssignmentRecord) -> AssignmentObservation:
         requested = False
 
-        if record.issue_number is not None:
+        if record.issue_number is not None and record.dispatch_namespace in (
+            None,
+            self._dispatch_namespace,
+        ):
             try:
                 requested = self._forgejo.dispatch_requested(record.issue_number)
             except DispatchUnavailable:
                 pass
 
         message = (
-            "Output is not ready; this service does not execute tasks "
-            "or publish output. "
+            "Output is not ready; no task attempt was observed. "
             "Stop is unconfirmed; cleanup is withheld and retention has not begun."
         )
 
         return AssignmentObservation(
-            assignment_id=assignment_id,
+            assignment_id=record.assignment_id,
             source_id=record.submission.source_id,
             source_commit=record.submission.source_commit,
             state="waiting" if requested else "unknown",
@@ -130,11 +166,17 @@ class DispatchComponentApplication:
         if view not in ("summary", "report", "files"):
             raise ValueError("Invalid result view")
 
-        # There is no output snapshot to page in this submission-only slice.
+        record = self._records.read(assignment_id)
+        attempt = self._records.read_attempt(assignment_id)
+
+        if attempt is not None:
+            self._check_binding(record)
+            return self._readback.result(record, attempt, view, cursor)
+
         if cursor is not None:
             raise ValueError("Invalid or expired result cursor; output is not ready")
 
-        observation = self.get_assignment(assignment_id)
+        observation = self._waiting(record)
         return AssignmentResult(
             assignment_id=assignment_id,
             view=view,

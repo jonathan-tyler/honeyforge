@@ -6,6 +6,9 @@ CommitId = Annotated[str, Field(pattern=r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")]
 AssignmentId = Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")]
 Cursor = Annotated[str, Field(min_length=1, max_length=2048)]
 ResultView = Literal["summary", "report", "files"]
+TaskState = Literal["waiting", "running", "finished", "failed", "unknown"]
+PublicationStatus = Literal["not_ready", "available", "missing", "expired", "unknown"]
+RecoveryStatus = Literal["not_ready", "retained", "expired", "unknown"]
 
 
 class DispatchModel(BaseModel):
@@ -42,6 +45,16 @@ class AssignmentSubmission(DispatchModel):
         return value
 
 
+class AssignmentEvent(DispatchModel):
+    repository: str
+    issue_number: Annotated[int, Field(gt=0, le=2**63 - 1)]
+    actor_id: Annotated[int, Field(gt=0)]
+    label_id: Annotated[int, Field(gt=0)]
+
+
+EventOutcome = Literal["ignored", "already_claimed", "handled"]
+
+
 class SubmissionOutcome(DispatchModel):
     outcome: Literal["submitted", "partial", "unknown", "rejected"]
     assignment_id: str | None = None
@@ -49,8 +62,8 @@ class SubmissionOutcome(DispatchModel):
 
 
 class OutputAvailability(DispatchModel):
-    status: Literal["not_ready", "available", "missing", "expired", "unknown"]
-    local_recovery: Literal["not_ready", "retained", "expired", "unknown"]
+    status: PublicationStatus
+    local_recovery: RecoveryStatus
     retained_until: str | None = None
     message: Annotated[str, Field(max_length=512)] | None = None
 
@@ -70,7 +83,7 @@ class AssignmentObservation(DispatchModel):
     assignment_id: str
     source_id: str
     source_commit: CommitId
-    state: Literal["waiting", "running", "finished", "failed", "unknown"]
+    state: TaskState
     stop_confirmed: bool
     source: SourceAvailability
     packet: PacketAvailability

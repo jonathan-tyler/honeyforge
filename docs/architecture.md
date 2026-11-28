@@ -8,8 +8,9 @@ projects to release together.
 - [UI architecture](../ui/docs/architecture.md) covers the optional terminal
   app and its reading components. Its TypeScript and npm rules apply to `ui/`,
   not the entire product.
-- [Dispatch operations](../dispatch/docs/application.md) covers submission and
-  inspection over MCP. The [development guide](../dispatch/docs/development.md)
+- [Dispatch operations](../dispatch/docs/application.md) covers MCP submission
+  and inspection and the Forgejo Actions entrypoint. The
+  [development guide](../dispatch/docs/development.md)
   links to the Python project's checks and component documentation. Dispatch
   does not depend on the UI.
 
@@ -23,19 +24,14 @@ the selected adapters and components at startup. Drivers use the public
 component surface, not its internals. Each project owns the enforcement suited
 to its language and packaging.
 
-## Intended execution handoff
+## Execution handoff
 
-The execution design starts with a durable ingress packet containing the work
-instructions and one private repository checkout at a pinned commit in a
-preconfigured environment. The agent can work from the packet and checkout
-without access to the planning session or its conversation.
+The Actions entrypoint claims an authorized issue before dispatching the original
+instructions and a private checkout at a pinned commit to a preconfigured worker.
+The worker writes commits in that checkout and a report and supporting files in a
+separate packet. Dispatch collects and publishes the outputs independently; the
+worker does not need Forgejo access.
 
-The intended outputs are commits against that same repository and a separate
-durable result packet. Execution-side preparation and collection handle the
-transfers into and out of the environment, so the agent need not operate
-Forgejo directly.
-
-Current Dispatch only records and requests work and lets callers inspect
-intake. The execution handoff described here is intended, not implemented by
-this service: a confirmed dispatch request is not evidence that an environment
-was prepared, a worker ran, or any output was collected.
+An MCP submission is not proof that a worker ran. MCP observes task state and
+each publication separately. See [Dispatch operations](../dispatch/docs/application.md)
+for the worker isolation prerequisite and interpretation of partial results.

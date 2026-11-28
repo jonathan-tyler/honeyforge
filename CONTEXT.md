@@ -1,12 +1,13 @@
 # Project context: honeyforge
 
 The honeyforge product provides attention and workspace reading capabilities
-alongside dispatch intake. Its optional terminal app presents a synthetic attention
+alongside dispatch. Its optional terminal app presents a synthetic attention
 inbox; neutral planning observations have no built-in source. Dispatch accepts
-work for a pinned source commit but does not run it or collect its results.
+work for a pinned source commit and lets callers inspect task state, returned
+commits, and a separate result packet.
 
 See the [product architecture](docs/architecture.md) for project ownership and
-the intended execution handoff.
+execution boundaries.
 
 ## Language
 

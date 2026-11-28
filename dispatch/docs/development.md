@@ -45,10 +45,12 @@ language server.
 See [submission and inspection](application.md) for operator configuration and
 [Dispatch internals](components/dispatch.md) for component ownership.
 
-The MCP tests exercise FastMCP against a substituted Forgejo HTTP transport and
-local SQLite. The architecture fixtures exercise Import Linter against valid
-and invalid package copies. These checks do not establish live Forgejo or
-Runner compatibility.
+The MCP tests exercise FastMCP against substituted Forgejo endpoints and local
+SQLite. The Actions tests also run the installed entrypoint against a loopback
+Forgejo substitute, real disposable Git repositories and a deterministic fixture
+process. The architecture fixtures exercise Import Linter against valid and
+invalid package copies. These checks do not establish live Forgejo or Runner
+compatibility, worker sandboxing, or the production launcher's stop guarantees.
 
 ## Verify distribution artifacts
 

@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "honeyforge-dispatch"
 version = "0.1.0"
-description = "Bounded MCP submission and inspection for honeyforge dispatch"
+description = "Bounded submission, execution and inspection for honeyforge dispatch"
 requires-python = ">=3.13"
 license = "MIT"
 license-files = ["LICENSE.md"]
@@ -13,6 +13,7 @@ dependencies = ["fastmcp>=3.0,<4", "httpx>=0.28,<1", "pydantic>=2.12,<3"]
 
 [project.scripts]
 honeyforge-dispatch = "honeyforge_dispatch.main:main"
+honeyforge-dispatch-actions = "honeyforge_dispatch.actions:main"
 
 [dependency-groups]
 dev = [
@@ -79,7 +80,7 @@ source_modules = ["honeyforge_dispatch.components.dispatch._core"]
 forbidden_modules = [
   "honeyforge_dispatch.components.dispatch._infrastructure",
   "honeyforge_dispatch.components.dispatch.dispatch_component_factories",
-  "fastmcp", "httpx", "sqlite3",
+  "fastmcp", "httpx", "sqlite3", "subprocess",
 ]
 
 [[tool.importlinter.contracts]]
@@ -88,6 +89,7 @@ type = "forbidden"
 source_modules = ["honeyforge_dispatch.components"]
 forbidden_modules = [
   "honeyforge_dispatch.composition",
+  "honeyforge_dispatch.actions",
   "honeyforge_dispatch.mcp_server",
   "honeyforge_dispatch.main",
 ]

@@ -1,10 +1,12 @@
 from typing import Protocol
 
 from ._core.dispatch_contracts import (
+    AssignmentEvent,
     AssignmentObservation,
     AssignmentResult,
     AssignmentSubmission,
     DispatchOptions,
+    EventOutcome,
     ResultView,
     SubmissionOutcome,
 )
@@ -18,6 +20,8 @@ class DispatchComponent(Protocol):
     ) -> SubmissionOutcome: ...
 
     def get_assignment(self, assignment_id: str) -> AssignmentObservation: ...
+
+    def handle_assignment_event(self, event: AssignmentEvent) -> EventOutcome: ...
 
     def get_assignment_result(
         self,

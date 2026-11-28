@@ -5,10 +5,15 @@ from urllib.parse import urlsplit
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
+from ._core.assignment_execution import AssignmentExecution, ExecutionPolicy
+from ._core.assignment_readback import AssignmentReadback
 from ._core.dispatch_component_application import DispatchComponentApplication
 from ._core.source_catalog import PermittedSource, SourceCatalog
 from ._infrastructure.forgejo_assignment_gateway import ForgejoAssignmentGateway
+from ._infrastructure.forgejo_results import ForgejoResults
+from ._infrastructure.git_results import ForgejoGit
 from ._infrastructure.sqlite_assignment_records import SqliteAssignmentRecords
+from ._infrastructure.task_workspace import GitTaskWorkspace
 from .dispatch_component import DispatchComponent
 
 RepositoryName = Annotated[str, Field(pattern=r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")]
@@ -21,6 +26,31 @@ class ForgejoSourceSettings(BaseModel):
     repository: RepositoryName
 
 
+class ForgejoExecutionSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    authorized_actors: Annotated[
+        frozenset[Annotated[int, Field(strict=True, gt=0)]], Field(min_length=1)
+    ]
+    storage: Path
+    command: Annotated[tuple[str, ...], Field(min_length=1)]
+
+    @field_validator("storage")
+    @classmethod
+    def absolute_storage(cls, value: Path) -> Path:
+        if not value.is_absolute() or ".." in value.parts:
+            raise ValueError("Use an absolute task storage directory")
+
+        return value
+
+    @field_validator("command")
+    @classmethod
+    def fixed_executable(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        if not Path(value[0]).is_absolute() or any("\0" in item for item in value):
+            raise ValueError("Use an absolute trusted task executable")
+
+        return value
+
+
 class ForgejoDispatchSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     base_url: str
@@ -30,6 +60,8 @@ class ForgejoDispatchSettings(BaseModel):
     dispatch_label: Annotated[int, Field(strict=True, gt=0)]
     worker_description: Annotated[str, Field(min_length=1, max_length=2048)]
     sources: tuple[ForgejoSourceSettings, ...]
+    git_username: Annotated[str, Field(pattern=r"^[A-Za-z0-9_.-]+$")] | None = None
+    execution: ForgejoExecutionSettings | None = None
 
     @field_validator("base_url")
     @classmethod
@@ -75,14 +107,59 @@ def create_forgejo_dispatch_component(
         settings.worker_description,
     )
 
+    token = settings.token.get_secret_value()
+    records = SqliteAssignmentRecords(settings.database)
+    forgejo = ForgejoAssignmentGateway(
+        client,
+        settings.base_url,
+        token,
+        settings.dispatch_repository,
+        settings.dispatch_label,
+    )
+
+    namespace = f"{settings.base_url}/{settings.dispatch_repository}"
+    git = (
+        ForgejoGit(settings.base_url, settings.git_username, token)
+        if settings.git_username is not None
+        else None
+    )
+
+    configuration = settings.execution
+    publication = ForgejoResults(
+        client,
+        settings.base_url,
+        settings.dispatch_repository.split("/", 1)[0],
+        token,
+        forgejo,
+        git,
+        configuration.storage if configuration is not None else None,
+    )
+
+    execution = None
+
+    if configuration is not None:
+        if git is None:
+            raise ValueError("Execution requires a configured Git username")
+
+        execution = AssignmentExecution(
+            records,
+            catalog,
+            forgejo,
+            ExecutionPolicy(
+                settings.dispatch_repository,
+                namespace,
+                configuration.authorized_actors,
+                settings.dispatch_label,
+            ),
+            GitTaskWorkspace(configuration.storage, configuration.command, git),
+            publication,
+        )
+
     return DispatchComponentApplication(
         catalog,
-        SqliteAssignmentRecords(settings.database),
-        ForgejoAssignmentGateway(
-            client,
-            settings.base_url,
-            settings.token.get_secret_value(),
-            settings.dispatch_repository,
-            settings.dispatch_label,
-        ),
+        records,
+        forgejo,
+        namespace,
+        AssignmentReadback(publication),
+        execution,
     )

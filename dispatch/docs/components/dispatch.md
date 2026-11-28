@@ -1,8 +1,8 @@
 # Dispatch component internals
 
 The [public Dispatch surface](../../src/honeyforge_dispatch/components/dispatch/__init__.py)
-exposes operations and data contracts to the MCP driver. Core owns policy and
-ports; private infrastructure implements the ports. The
+exposes operations and data contracts to the MCP and Actions drivers. Core
+owns policy and ports; private infrastructure implements the ports. The
 [composition module](../../src/honeyforge_dispatch/composition.py) selects the
 component-owned factory. Import Linter checks private imports, factory access,
 and dependency direction in the static import graph, including type-only
@@ -22,10 +22,24 @@ write: a lost response does not establish that Forgejo made no change.
 
 The [SQLite adapter](../../src/honeyforge_dispatch/components/dispatch/_infrastructure/sqlite_assignment_records.py)
 stores the original source, commit, and instructions under a local assignment
-ID before issue creation. The issue binding can be recorded later without
-changing those inputs. A new database is created with mode `0600`; existing
-permissions are not changed. Reads use read-only SQLite connections. The records
-preserve identity through uncertainty and restart; they do not deduplicate requests.
+ID before issue creation. A write-once issue claim takes effect before checkout
+or invocation. It remains authoritative after restart and is not released by
+failure, stop, or retention expiry. Separate issue numbers are not deduplicated.
+A new database is created with mode `0600`; existing permissions are not changed.
+Reads use read-only SQLite connections.
+
+## Execution and readback
+
+The task workspace prepares the pinned checkout and invokes the fixed trusted
+launcher without the publication credentials in its environment. After confirmed
+stop, it checks the result commit's ancestry in a separate private Git repository
+and collects bounded output without following symlinks. Publication of the source
+ref and Forgejo Generic Package is independent. MCP confirms the exact published
+head and packet digest before exposing either result; it does not write or repair
+publication state.
+
+Result cursors bind assignment, packet digest, view, position, and expiry. They
+last at most 15 minutes and do not survive an MCP server restart.
 
 ## Source catalog cursors
 

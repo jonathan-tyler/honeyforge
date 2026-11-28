@@ -42,8 +42,13 @@ PROJECT = Path(__file__).resolve().parents[1]
         ),
         (
             "components/dispatch/_infrastructure/import_probe.py",
-            "from honeyforge_dispatch import mcp_server\n",
+            "from honeyforge_dispatch import actions\n",
             "Dispatch cannot depend on its drivers",
+        ),
+        (
+            "actions_probe.py",
+            "from .components.dispatch._infrastructure import task_workspace\n",
+            "Dispatch internals are component-private",
         ),
     ],
 )

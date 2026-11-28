@@ -10,6 +10,7 @@ def test_distribution_has_declared_dependencies_and_installed_entrypoint() -> No
     distribution = importlib.metadata.distribution("honeyforge-dispatch")
     entrypoints = {entry.name for entry in distribution.entry_points}
     assert "honeyforge-dispatch" in entrypoints
+    assert "honeyforge-dispatch-actions" in entrypoints
     assert distribution.requires
     assert honeyforge_dispatch.__file__ is not None
 
