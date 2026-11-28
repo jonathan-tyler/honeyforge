@@ -136,8 +136,9 @@ request alone does not establish availability.
 
 After confirmed completion, the local source is kept for at least three days
 and the packet for at least seven days, including after publication failure.
-An unconfirmed stop withholds cleanup and has no retention deadline. Passing a
-deadline does not prove data was deleted and does not expire published refs.
+An unconfirmed stop withholds cleanup and has no retention deadline. When a
+deadline passes, local recovery is `expired`; that does not prove data was
+deleted and does not expire published refs.
 Dispatch has no automated expiry cleanup or public repair tool. Keep claim
 records even if local output is removed; deleting or restoring the database
 from an older copy can destroy replay protection.

@@ -1,4 +1,5 @@
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -60,7 +61,9 @@ class CollectedPacket:
 class TaskWorkspace(Protocol):
     def prepare(self, attempt: AttemptInput) -> None: ...
 
-    def invoke(self, attempt: AttemptInput, timeout: int) -> TaskStop: ...
+    def invoke(
+        self, attempt: AttemptInput, timeout: int, on_started: Callable[[], None]
+    ) -> TaskStop: ...
 
     def source_head(self, attempt: AttemptInput) -> str | None: ...
 
@@ -166,15 +169,19 @@ class AssignmentExecution:
 
         source_local, packet_local = self._workspace.local_data(inputs)
         attempt = attempt.model_copy(
-            update=dict(
-                state="running",
-                started_at=time.time(),
-                source_local=source_local,
-                packet_local=packet_local,
-            )
+            update=dict(source_local=source_local, packet_local=packet_local)
         )
+
         self._records.save_attempt(attempt)
-        stop = self._workspace.invoke(inputs, TASK_TIMEOUT_SECONDS)
+
+        def record_start() -> None:
+            nonlocal attempt
+            attempt = attempt.model_copy(
+                update=dict(state="running", started_at=time.time())
+            )
+            self._records.save_attempt(attempt)
+
+        stop = self._workspace.invoke(inputs, TASK_TIMEOUT_SECONDS, record_start)
         source_local, packet_local = self._workspace.local_data(inputs)
         stopped_at = time.time() if stop.confirmed else None
         state: TaskState = (

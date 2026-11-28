@@ -41,6 +41,11 @@ PROJECT = Path(__file__).resolve().parents[1]
             "Core has no infrastructure or framework dependencies",
         ),
         (
+            "components/dispatch/_core/import_probe.py",
+            "import subprocess\n",
+            "Core has no infrastructure or framework dependencies",
+        ),
+        (
             "components/dispatch/_infrastructure/import_probe.py",
             "from honeyforge_dispatch import actions\n",
             "Dispatch cannot depend on its drivers",

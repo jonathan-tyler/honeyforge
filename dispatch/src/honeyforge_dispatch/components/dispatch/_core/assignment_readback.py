@@ -184,6 +184,7 @@ class AssignmentReadback:
             if (
                 offset <= 0
                 or expiry <= time.time()
+                or cursor != f"{offset}.{expiry}.{signature}"
                 or not hmac.compare_digest(
                     self._sign(identity, offset, expiry), signature
                 )
@@ -233,7 +234,7 @@ def _recovery(
 
     deadline = datetime.fromtimestamp(stopped_at, UTC) + timedelta(days=days)
     return (
-        "retained" if now < deadline.timestamp() else "unknown"
+        "retained" if now < deadline.timestamp() else "expired"
     ), deadline.isoformat()
 
 
@@ -243,7 +244,7 @@ def _message(
     if no_stop:
         return "Stop is unconfirmed; cleanup is withheld and retention has not begun."
 
-    if recovery == "unknown":
+    if recovery == "expired":
         return "Local recovery deadline passed; deletion and loss are not established."
 
     if status in ("missing", "unknown"):

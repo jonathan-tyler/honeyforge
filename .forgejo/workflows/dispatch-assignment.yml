@@ -11,7 +11,7 @@ jobs:
       - name: Handle the Forgejo issue event
         env:
           DISPATCH_EVENT_ACTION: ${{ forgejo.event.action }}
-          DISPATCH_EVENT_REPOSITORY: ${{ forgejo.repository }}
+          DISPATCH_EVENT_REPOSITORY: ${{ forgejo.event.repository.full_name }}
           DISPATCH_EVENT_ISSUE: ${{ forgejo.event.number }}
           DISPATCH_EVENT_ACTOR: ${{ forgejo.event.sender.id }}
           DISPATCH_EVENT_LABEL: ${{ forgejo.event.label.id }}

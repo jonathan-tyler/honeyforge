@@ -172,6 +172,54 @@ async def test_only_the_configured_event_can_claim_and_two_issues_are_independen
         assert git(environment.remote, "rev-parse", _result_ref(second, environment))
 
 
+async def test_new_actions_process_cannot_replay_a_claimed_issue(
+    tmp_path: Path,
+) -> None:
+    with assignment_environment(tmp_path) as environment, httpx.Client() as http:
+        async with Client(create_application(environment.config, http)) as client:
+            identity = await _submit(client, environment)
+
+        deliveries: list[tuple[int, str]] = []
+
+        for _ in range(2):
+            with subprocess.Popen(
+                [environment.command],
+                cwd=tmp_path,
+                env=environment.event(),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            ) as runner:
+                try:
+                    output, error = runner.communicate(timeout=20)
+                except subprocess.TimeoutExpired:
+                    runner.kill()
+                    runner.communicate()
+                    raise
+
+                assert runner.returncode == 0, error
+                deliveries.append((runner.pid, output.strip()))
+                assert len(environment.invocations) == 1
+
+        assert deliveries[0][0] != deliveries[1][0]
+        assert [outcome for _, outcome in deliveries] == ["handled", "already_claimed"]
+        assert (
+            sum(method == "PUT" for method, _ in environment.substitute.requests) == 1
+        )
+        (tmp_path / "actions-processes.json").write_text(json.dumps(deliveries))
+
+        async with Client(create_application(environment.config, http)) as client:
+            observed = payload(
+                await client.call_tool("get_assignment", {"assignment_id": identity})
+            )
+            assert observed["state"] == "finished"
+            assert (
+                observed["source"]["status"]
+                == observed["packet"]["status"]
+                == "available"
+            )
+
+
 @pytest.mark.parametrize(
     "failure,source,packet",
     [
@@ -276,6 +324,7 @@ async def test_result_pages_respect_utf8_file_limits_and_bind_snapshot(
             for request, cursor in (
                 (files, report_cursor),
                 (report, report_cursor + "0"),
+                (report, "0" + report_cursor),
             ):
                 with pytest.raises(ToolError, match="cursor"):
                     await client.call_tool(
@@ -454,8 +503,20 @@ async def test_retention_deadline_is_not_deletion_or_permission_to_replay(
             before = hashlib.sha256(
                 (tmp_path / "assignments.sqlite3").read_bytes()
             ).digest()
+            source_expired = time.time() + 4 * 86400
             expired = time.time() + 8 * 86400
             handler = signal.getsignal(signal.SIGTERM)
+
+            with monkeypatch.context() as clock:
+                clock.setattr(time, "time", lambda: source_expired)
+                during_packet_retention = payload(
+                    await client.call_tool(
+                        "get_assignment", {"assignment_id": identity}
+                    )
+                )
+
+            assert during_packet_retention["source"]["local_recovery"] == "expired"
+            assert during_packet_retention["packet"]["local_recovery"] == "retained"
 
             with monkeypatch.context() as clock:
                 clock.setattr(time, "time", lambda: expired)
@@ -482,7 +543,7 @@ async def test_retention_deadline_is_not_deletion_or_permission_to_replay(
 
             for output in (observed["source"], observed["packet"]):
                 assert output["status"] == "available"
-                assert output["local_recovery"] == "unknown"
+                assert output["local_recovery"] == "expired"
                 assert "deletion and loss are not established" in output["message"]
 
             assert (

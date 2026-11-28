@@ -2,6 +2,8 @@ import os
 import signal
 import stat
 import subprocess
+import time
+from collections.abc import Callable
 from pathlib import Path
 
 from .._core.assignment_execution import AttemptInput, CollectedPacket, TaskStop
@@ -75,7 +77,9 @@ class GitTaskWorkspace:
         if git("rev-parse", "--verify", "HEAD", directory=checkout) != pinned:
             raise DispatchUnavailable("Task checkout does not match the pinned commit")
 
-    def invoke(self, attempt: AttemptInput, timeout: int) -> TaskStop:
+    def invoke(
+        self, attempt: AttemptInput, timeout: int, on_started: Callable[[], None]
+    ) -> TaskStop:
         worker = self._directory(attempt) / "worker"
 
         try:
@@ -103,9 +107,12 @@ class GitTaskWorkspace:
         except OSError:
             return TaskStop(succeeded=False, confirmed=False)
 
+        deadline = time.monotonic() + timeout
+
         try:
-            result = process.wait(timeout=timeout)
-        except (subprocess.TimeoutExpired, KeyboardInterrupt):
+            on_started()
+            result = process.wait(timeout=max(0, deadline - time.monotonic()))
+        except (subprocess.TimeoutExpired, KeyboardInterrupt, DispatchUnavailable):
             try:
                 os.killpg(process.pid, signal.SIGTERM)
             except ProcessLookupError:
