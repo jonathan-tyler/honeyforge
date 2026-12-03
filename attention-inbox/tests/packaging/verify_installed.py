@@ -109,7 +109,6 @@ def main() -> None:
             "runtime",
             "docs",
             "CONTEXT.md",
-            "NOTICE.md",
             "pyproject.toml",
             "uv.lock",
             "PKG-INFO",
@@ -117,12 +116,6 @@ def main() -> None:
 
         assert all(Path(name).parts[1] in allowed_roots for name in archive.getnames())
         assert not any("attention_index" in Path(name).parts[1:] for name in archive.getnames())
-
-        notice = next(name for name in archive.getnames() if Path(name).name == "NOTICE.md")
-        notice_file = archive.extractfile(notice)
-
-        assert notice_file is not None
-        assert notice_file.read() == (root / "NOTICE.md").read_bytes()
 
     with zipfile.ZipFile(wheels[0]) as archive:
         names = archive.namelist()
@@ -135,12 +128,10 @@ def main() -> None:
         assert not any(name.startswith("attention_inbox/server/") for name in names)
 
         metadata = [name for name in names if name.endswith(".dist-info/METADATA")]
-        notices = [name for name in names if name.endswith(".dist-info/licenses/NOTICE.md")]
 
         assert len(metadata) == 1
-        assert len(notices) == 1
         assert b"\nName: attention-inbox\n" in archive.read(metadata[0])
-        assert archive.read(notices[0]) == (root / "NOTICE.md").read_bytes()
+        assert not any(name.endswith(".dist-info/licenses/NOTICE.md") for name in names)
         assert not any(name.startswith("agent_services/") for name in names)
         assert not any("/tests/" in name or name.startswith("architecture/") for name in names)
 

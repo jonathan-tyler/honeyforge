@@ -3,9 +3,8 @@
 The MIT grant for honeyforge covers its original code, not its dependencies or base image.
 No third-party source snippets are copied into the application.
 
-The independently packaged Attention Inbox preserves its original source
-attribution in [attention-inbox/NOTICE.md](attention-inbox/NOTICE.md). Its
-dependencies and runtime bases retain their respective upstream licenses.
+The independently packaged Attention Inbox's dependencies and runtime bases
+retain their respective upstream licenses.
 
 ## npm inventory and attribution
 

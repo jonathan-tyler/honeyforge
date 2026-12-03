@@ -14,7 +14,6 @@ COPY pyproject.toml uv.lock ./
 RUN /opt/uv/bin/uv sync --locked --no-dev --no-install-project
 
 FROM build-base AS build
-COPY NOTICE.md ./
 COPY architecture/ architecture/
 COPY src/ src/
 COPY tests/ tests/
