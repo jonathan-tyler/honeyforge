@@ -28,6 +28,29 @@ composition over loopback using the real MCP and HTTP clients with disposable
 grants. Packaging artifacts go under `output/attention-inbox/packaging/` at the
 Git root. This does not verify an image, engine networking, or named volumes.
 
+## Check Compose wiring without an engine
+
+From the Git root, render the shared entry with synthetic settings and no engine
+executable. Use the same command with `-f attention-inbox/compose.yaml` in place
+of the shared file to compare the standalone entry.
+
+```sh
+ATTENTION_PUBLISH_TOKEN=config-publisher ATTENTION_TRIAGE_TOKEN=config-reader \
+  ATTENTION_ALLOWED_HOSTS=attention:8080 \
+  uvx --from podman-compose==1.5.0 podman-compose --dry-run \
+  --podman-path /dev/null --in-pod=false --env-file /dev/null \
+  -p inbox-config -f deployment/compose.yaml config
+```
+
+Both should show only `attention`, the Inbox build context and `runtime` target,
+an internal network without published ports, and `data:/data`. To check the
+proof merge, add `--profile proof` and `-f deployment/compose.proof.yaml` after
+the shared file and before `config`. Expect the disposable grants, only
+`proof-data:/data` on the service, and a test-stage runner on the internal
+network. Rendering checks configuration only. Startup, publication, readback,
+recreation and teardown require the
+[separate shared deployment proof](operations.md#verify-the-shared-deployment-with-disposable-state).
+
 ## Application boundaries
 
 `src/attention_inbox/apps/server/composition.py` constructs one component and

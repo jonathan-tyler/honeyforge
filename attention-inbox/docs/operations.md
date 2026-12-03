@@ -26,20 +26,29 @@ Wildcards are unsupported. All supplied Origin headers are rejected, including
 same-host Origins. Forwarded headers do not establish trust. Access logs are
 disabled and SDK diagnostics suppressed to avoid recording caller-controlled data.
 
-Run on a private container network with `compose.yaml` from `attention-inbox/`
-using rootless Podman and `podman-compose`. Supply the two grant variables
-securely in the environment. The Compose definition does not publish a host
-port; peers on the project network use `http://attention:8080`. If peers use
+Use rootless Podman and `podman-compose` for either entry. Supply the two grant
+variables securely in the environment. Neither entry publishes a host port;
+peers on its private project network use `http://attention:8080`. If peers use
 another Host header, set `ATTENTION_ALLOWED_HOSTS` accordingly.
+
+From the Git root, the shared entry runs only Attention Inbox:
+
+```sh
+podman-compose --in-pod=false -p honeyforge -f deployment/compose.yaml up -d --build
+podman-compose --in-pod=false -p honeyforge -f deployment/compose.yaml down
+```
+
+From `attention-inbox/`, the standalone entry remains independently usable:
 
 ```sh
 podman-compose --in-pod=false -p attention-inbox -f compose.yaml up -d --build
 podman-compose --in-pod=false -p attention-inbox -f compose.yaml down
 ```
 
-Use the same project name and retain its `data` volume across recreation. Do
-not use `down -v` for persistent state. Do not print rendered runtime Compose
-configuration with live grant values; the rendered environment contains them.
+Keep each entry's project name and its `data` volume across recreation. The
+entries do not share state when run as separate projects; switching entries
+is not a data migration. Do not use `down -v` for persistent state or print
+rendered Compose configuration with live grant values.
 
 Build and run manually from `attention-inbox/` on a host with rootless Podman:
 
@@ -246,7 +255,61 @@ For focused checks against an already prepared disposable service, build the
 credentials and hostname. The injected-failure case is separately selected by
 the CI/CD runner; ordinary network tests do not manipulate SQLite themselves.
 
-## Verify the Compose deployment with disposable state
+## Verify the shared deployment with disposable state
+
+Use rootless Podman 5.x, `podman-compose` 1.5 or later, and Linux/amd64 image
+support. From the Git root, choose a fresh lowercase `project` name beginning
+with `inbox-proof-`. Verify that its containers, images, network and volumes do
+not already exist. Do not reuse a live or standalone test project name or load
+its environment file. The proof overlay selects baked-in synthetic grants and
+mounts `proof-data` at `/data` instead of the base `data` volume. The service
+and its proof client share only the internal network, with no host port or
+engine socket.
+
+```sh
+inbox_proof() {
+  case "${project:-}" in
+    inbox-proof-?*) ;;
+    *) return 2 ;;
+  esac
+  podman-compose --in-pod=false --env-file /dev/null -p "$project" --profile proof \
+    -f deployment/compose.yaml -f deployment/compose.proof.yaml "$@"
+}
+
+inbox_proof build attention runner
+inbox_proof up -d --no-build attention
+inbox_proof run --rm --no-deps --entrypoint /opt/attention/bin/python \
+  runner /checks/snapshot.py
+```
+
+The snapshot probe waits for readiness and should show an empty inbox. Run the
+client on the same private network using the MCP SDK and HTTPX in the test
+image. For an interactive Python client:
+
+```sh
+inbox_proof run --rm --no-deps --entrypoint /opt/attention/bin/python runner -i
+```
+
+Use `http://attention:8080` and the synthetic grants declared in the proof overlay:
+
+1. Publish known synthetic content through `/mcp` with the disposable
+   publisher grant and retain the `item_id` and `received_at` from the receipt.
+2. Independently request `GET /api/v1/items/{item_id}` with the disposable
+   triage grant. Compare the identity, receipt time and content, and verify the
+   same request with the publisher grant returns HTTP 401.
+3. Record the service container ID and its mounted `proof-data` volume by
+   inspection. Stop and remove only that container without removing its
+   volume, then run `inbox_proof up -d --no-build attention` again. Check for a
+   new container ID on the same volume, wait for readiness, then repeat the
+   same triage read and compare it to the original. Do not republish.
+
+Stop/remove any proof-owned one-off clients before `inbox_proof down -v`.
+Verify that the recorded project containers, network and volumes are gone.
+Remove any retained proof-only image tags by recorded identity; never prune
+unrelated resources. The standalone test procedure below uses a different
+overlay and volume and does not establish this shared deployment behavior.
+
+## Verify the standalone Compose entry with disposable state
 
 From `attention-inbox/`, use rootless Podman 5.x, `podman-compose` 1.5 or later,
 and Linux/amd64 image support. Use a new project name for each proof and confirm

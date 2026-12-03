@@ -1,0 +1,26 @@
+services:
+  attention:
+    environment:
+      ATTENTION_PUBLISH_TOKEN: disposable-publisher
+      ATTENTION_TRIAGE_TOKEN: disposable-reader
+      ATTENTION_ALLOWED_HOSTS: attention:8080
+    volumes:
+      - proof-data:/data
+
+  runner:
+    profiles: [proof]
+    build:
+      context: ../attention-inbox
+      dockerfile: runtime/Containerfile
+      target: test
+    platform: linux/amd64
+    environment:
+      ATTENTION_TEST_URL: http://attention:8080
+      NO_PROXY: attention
+      no_proxy: attention
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges]
+    networks: [inbox]
+
+volumes:
+  proof-data: {}

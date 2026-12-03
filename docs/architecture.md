@@ -18,6 +18,10 @@ projects to release together.
   [Python project](../attention-inbox/docs/development.md) builds independently;
   the terminal preview still uses synthetic data and does not depend on it.
 
+The [shared Compose entry](../deployment/compose.yaml) deploys only Attention
+Inbox, using the same runtime as the standalone Inbox entry. It does not change
+project packaging or add a dependency on Dispatch or the UI.
+
 ## Package by component
 
 Within a project, organize code around cohesive capabilities. A component
