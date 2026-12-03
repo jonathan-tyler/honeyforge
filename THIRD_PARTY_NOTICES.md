@@ -54,13 +54,13 @@ affiliates). `licensing/yoga-LICENSE` retains its grant from the source archive'
 `packages/native/src/vendor/zig-deps.tar.gz` → `yoga/LICENSE`. That vendored archive
 also contains the corresponding Ghostty/uucode/Yoga sources used by OpenTUI;
 its exact identity is covered by the enclosing OpenTUI archive hash. These native
-dependencies are inventoried by their enclosing OpenTUI 0.8.3 distribution, not an
+dependencies are inventoried by their enclosing OpenTUI distribution, not an
 unverified independent version. No copied source or assets are blanket-relicensed.
 
 ## OpenTUI native library and assets
 
 `node_modules/@opentui/core` is MIT-licensed OpenTUI, from
-<https://github.com/anomalyco/opentui>, version 0.8.3. Its matching glibc x64 native
+<https://github.com/anomalyco/opentui>. Its matching glibc x64 native
 distribution is `node_modules/@opentui/core-linux-x64`, including `libopentui.so`.
 The native package declares **MIT AND LGPL-2.1-or-later**, not MIT alone.
 
@@ -96,14 +96,14 @@ refreshing either image digest.
 linux/amd64 runtime-package inventory, versions, licenses, purls, and source-RPM
 identities for that base digest. Regenerate with
 `node licensing/base-inventory.mjs <exact-default-tag>` from `ui/` after refreshing the base.
-Its npm license remains at `/usr/lib/node_modules_26/npm/LICENSE`; no
-`/usr/share/licenses` tree is provided by the selected base. This inventory and
-publisher source links do not assert that every inherited package has a standalone
-copyright file in the image, or waive any upstream redistribution obligation.
+The default base omits the top-level npm license. The runtime copies the original
+notice from the matching builder RPM to `/usr/share/licenses/npm12/LICENSE`.
+The inventory and publisher source links do not assert that every inherited package
+has a standalone copyright file, or waive any upstream redistribution obligation.
 
 The runtime additionally carries matching ICU 78.3 data from the pinned builder's
 `nodejs26-full-i18n` package. Its original Unicode-3.0 grant and bundled third-party
 notices remain at `/usr/share/licenses/nodejs26-full-i18n/LICENSE`. The data is
 unmodified. [`licensing/runtime-additions.json`](licensing/runtime-additions.json)
-records the producing image, RPM/source-RPM identities, installed path, and hash;
-it is separate from the unchanged default-base inventory.
+records the producing image, RPM/source-RPM identities, installed paths, and hashes
+of the ICU data and npm notice, separately from the default-base inventory.

@@ -70,16 +70,16 @@ if (process.argv.includes("--check")) {
 
   assert.ok(
     containerfile.includes(`FROM ${additions.sourceImage} AS build-base`),
-    "ICU data provenance must match the pinned builder",
+    "Runtime additions must come from the pinned builder",
   );
 
-  for (const file of additions.files) {
+  for (const file of [...additions.files, additions.npmNotice]) {
     assert.equal(
       createHash("sha256")
         .update(await readFile(file.path))
         .digest("hex"),
       file.sha256,
-      "Runtime ICU data differs from its inventory",
+      `Runtime addition differs from its inventory: ${file.path}`,
     );
   }
 } else {

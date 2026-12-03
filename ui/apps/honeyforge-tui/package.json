@@ -10,7 +10,7 @@
   "dependencies": {
     "@honeyforge/attention-inbox-component": "0.1.0",
     "@honeyforge/planning-overview": "0.1.0",
-    "@opentui/core": "0.8.3",
+    "@opentui/core": "0.8.4",
     "string-width": "7.2.0"
   }
 }

@@ -83,9 +83,10 @@ corresponding-source archives. The native package includes statically linked FFm
 its source archives are for LGPL compliance, not development tooling. See
 [third-party notices](../../THIRD_PARTY_NOTICES.md) and
 [relinking](../../licensing/relinking.md) before redistributing or slimming an image.
-Retain base-image notices and the ICU provenance in `licensing/runtime-additions.json`.
-`npm run check:licenses` checks source-stage inventories and installed ICU data, not
-the contents or licensing completeness of an unbuilt final artifact.
+Retain base-image notices and the provenance of copied files in
+`licensing/runtime-additions.json`. `npm run check:licenses` checks source-stage
+inventories and the builder's ICU data and npm license, not the contents or
+licensing completeness of an unbuilt final artifact.
 
 There is no multi-platform, remote provider, persistence, real publishing, or dispatch
 claim. Experimental FFI/native changes require reverification. Successful functional

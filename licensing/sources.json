@@ -1,8 +1,8 @@
 [
   {
-    "name": "opentui-0.8.3.tar.gz",
-    "url": "https://codeload.github.com/anomalyco/opentui/tar.gz/refs/tags/v0.8.3",
-    "sha256": "faca18675c949e9cc6cdc3ffe611e2dcf42317622b6b27d93a6179fd0a25ffaa"
+    "name": "opentui-0.8.4.tar.gz",
+    "url": "https://codeload.github.com/anomalyco/opentui/tar.gz/refs/tags/v0.8.4",
+    "sha256": "12aa2672332980ef641f74d1c763f8cf5c5684290a00b4a7298e75d71cfb78ad"
   },
   {
     "name": "ffmpeg-9.0.2.tar.xz",

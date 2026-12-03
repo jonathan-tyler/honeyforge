@@ -1,5 +1,5 @@
-# Source: Project Hummingbird hi/nodejs:26.13.0-builder, stream 26, builder, linux/amd64.
-FROM registry.access.redhat.com/hi/nodejs@sha256:18cbaa79d03295f54abab4f59ade050cc49281520aacd8100da61afd989be42b AS build-base
+# Source: Project Hummingbird hi/nodejs:26.14.0-builder, stream 26, builder, linux/amd64.
+FROM registry.access.redhat.com/hi/nodejs@sha256:33380d6b2b19caf2f1baf4fdc7aa2b21f0da3125d87897f9108b32ecb5530801 AS build-base
 
 ENV HOME=/home/nonroot
 
@@ -18,7 +18,7 @@ RUN microdnf install -y git-core && microdnf clean all
 
 COPY --chown=nonroot:nonroot ui/package.json ui/package-lock.json /opt/honeyforge-tools/
 USER nonroot
-RUN cd /opt/honeyforge-tools && npm ci && npm cache clean --force
+RUN cd /opt/honeyforge-tools && npm ci --no-audit && npm cache clean --force
 
 CMD ["sleep", "infinity"]
 
@@ -31,8 +31,8 @@ COPY --chown=nonroot:nonroot licensing/ /workspace/licensing/
 USER nonroot
 RUN npm ci && npm run verify && node apps/honeyforge-tui/container/publish.mjs && npm cache clean --force
 
-# Source: Project Hummingbird hi/nodejs:26.13.0, stream 26, default, linux/amd64.
-FROM registry.access.redhat.com/hi/nodejs@sha256:08f267c4467acb4a9727748021c2bcd0952840b4582e089c2a339633b6d02be1 AS runtime
+# Source: Project Hummingbird hi/nodejs:26.14.0, stream 26, default, linux/amd64.
+FROM registry.access.redhat.com/hi/nodejs@sha256:a273c8e61584feee329526abb1c209a62d2d42b174fd0bc0e9d82265c9ea9cca AS runtime
 
 ENV HOME=/app/home
 ENV NODE_ICU_DATA=/usr/share/node-26/icudata
@@ -43,6 +43,9 @@ COPY --from=build --chown=65532:65532 /workspace/ui/output/runtime/ /app/
 # Grapheme segmentation requires the matching full ICU data, absent from the default base.
 COPY --from=build /usr/share/node-26/icudata/ /usr/share/node-26/icudata/
 COPY --from=build /usr/share/licenses/nodejs26-full-i18n/ /usr/share/licenses/nodejs26-full-i18n/
+
+# The default base ships the same npm RPM but omits its top-level license.
+COPY --from=build /usr/share/licenses/npm12/LICENSE /usr/share/licenses/npm12/LICENSE
 
 USER 65532:65532
 ENTRYPOINT ["node", "--experimental-ffi", "/app/apps/honeyforge-tui/dist/main.js"]

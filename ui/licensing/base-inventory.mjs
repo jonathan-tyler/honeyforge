@@ -33,16 +33,33 @@ const decoded =
     ? gunzipSync(response)
     : response;
 const sbom = JSON.parse(decoded.toString("utf8"));
+
 const packages = sbom.amd64.packages
   .filter((item) => item.category === "runtime")
-  .map(({ name, evr, type, license, purl, sourcerpm }) => ({
-    name,
-    version: evr,
-    type,
-    license,
-    purl,
-    sourceRpm: sourcerpm,
-  }));
+  .map((item) => {
+    const { name, license, purl } = item;
+    const version = item.version ?? item.evr;
+    const type = item.type ?? purl?.match(/^pkg:([^/]+)\//)?.[1];
+    const sourceRpm = item.source_package ?? item.sourcerpm ?? "";
+
+    if (
+      !name ||
+      !version ||
+      !type ||
+      !license ||
+      !purl ||
+      (type === "rpm" && !sourceRpm)
+    ) {
+      throw new Error(`Incomplete publisher SBOM metadata for ${name}`);
+    }
+
+    return { name, version, type, license, purl, sourceRpm };
+  });
+
+if (packages.length === 0 || packages.length !== sbom.amd64.runtime_count) {
+  throw new Error("Publisher SBOM runtime package count does not match");
+}
+
 const content = {
   publisher: "Project Hummingbird / Red Hat",
   sourceTag: tag,

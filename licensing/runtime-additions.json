@@ -1,7 +1,7 @@
 {
-  "sourceImage": "registry.access.redhat.com/hi/nodejs@sha256:18cbaa79d03295f54abab4f59ade050cc49281520aacd8100da61afd989be42b",
-  "package": "nodejs26-full-i18n-26.13.0-0.1.1.hum1.x86_64",
-  "sourceRpm": "nodejs26-26.13.0-0.1.1.hum1.src.rpm",
+  "sourceImage": "registry.access.redhat.com/hi/nodejs@sha256:33380d6b2b19caf2f1baf4fdc7aa2b21f0da3125d87897f9108b32ecb5530801",
+  "package": "nodejs26-full-i18n-26.14.0-0.1.hum1.x86_64",
+  "sourceRpm": "nodejs26-26.14.0-0.1.hum1.src.rpm",
   "origin": "https://nodejs.org",
   "purpose": "Matching ICU 78.3 data for native Node grapheme segmentation",
   "files": [
@@ -12,5 +12,14 @@
   ],
   "license": "Unicode-3.0 with retained bundled third-party notices",
   "attribution": "/usr/share/licenses/nodejs26-full-i18n/LICENSE",
-  "materialModifications": "None; data and original license directory copied from the pinned build image"
+  "materialModifications": "None; data and original license directory copied from the pinned build image",
+  "npmNotice": {
+    "package": "npm12-12.2.3-0.1.hum1.noarch",
+    "sourceRpm": "npm12-12.2.3-0.1.hum1.src.rpm",
+    "origin": "https://github.com/npm/cli",
+    "path": "/usr/share/licenses/npm12/LICENSE",
+    "sha256": "7610d223851f421d315df5e77974f1c68a04b97e02060e5bbbcf13d95e3ca257",
+    "license": "Artistic-2.0 with bundled third-party notices",
+    "materialModifications": "None; original notice copied from the matching npm RPM in the pinned build image"
+  }
 }

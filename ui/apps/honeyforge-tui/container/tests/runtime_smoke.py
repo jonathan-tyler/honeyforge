@@ -127,7 +127,7 @@ def artifacts(container: str) -> None:
     assert "app/components/attention-inbox/package.json" in names
     assert "app/components/planning-overview/package.json" in names
     assert "app/node_modules/@opentui/core-linux-x64/libopentui.so" in names
-    assert "usr/lib/node_modules_26/npm/LICENSE" in names
+    assert "usr/share/licenses/npm12/LICENSE" in names
     assert "usr/lib/sysimage/rpm/rpmdb.sqlite" in names
     assert "usr/share/node-26/icudata/icudt78l.dat" in names
     assert "usr/share/licenses/nodejs26-full-i18n/LICENSE" in names
