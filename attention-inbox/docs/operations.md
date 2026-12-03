@@ -26,6 +26,21 @@ Wildcards are unsupported. All supplied Origin headers are rejected, including
 same-host Origins. Forwarded headers do not establish trust. Access logs are
 disabled and SDK diagnostics suppressed to avoid recording caller-controlled data.
 
+Run on a private container network with `compose.yaml` from `attention-inbox/`
+using rootless Podman and `podman-compose`. Supply the two grant variables
+securely in the environment. The Compose definition does not publish a host
+port; peers on the project network use `http://attention:8080`. If peers use
+another Host header, set `ATTENTION_ALLOWED_HOSTS` accordingly.
+
+```sh
+podman-compose --in-pod=false -p attention-inbox -f compose.yaml up -d --build
+podman-compose --in-pod=false -p attention-inbox -f compose.yaml down
+```
+
+Use the same project name and retain its `data` volume across recreation. Do
+not use `down -v` for persistent state. Do not print rendered runtime Compose
+configuration with live grant values; the rendered environment contains them.
+
 Build and run manually from `attention-inbox/` on a host with rootless Podman:
 
 ```sh
@@ -230,3 +245,67 @@ For focused checks against an already prepared disposable service, build the
 `ATTENTION_TEST_URL=http://attention:8080`. It expects the runner's synthetic
 credentials and hostname. The injected-failure case is separately selected by
 the CI/CD runner; ordinary network tests do not manipulate SQLite themselves.
+
+## Verify the Compose deployment with disposable state
+
+From `attention-inbox/`, use rootless Podman 5.x, `podman-compose` 1.5 or later,
+and Linux/amd64 image support. Use a new project name for each proof and confirm
+its containers, images, network and volumes do not already exist. Never combine
+the test overlay with a live project name. Do not use a live environment file.
+The overlay supplies the synthetic grants, replaces the runtime data mount with
+the project-scoped `fixture` volume, and puts the service and runner on the same
+internal network without a host port or engine socket. Explicitly disable pods
+so the runner reaches the service by its network alias, not by shared loopback.
+
+```sh
+# Set project to a fresh lowercase name unique to this proof.
+inbox_fixture() {
+  podman-compose --in-pod=false --env-file /dev/null -p "$project" --profile test \
+    -f compose.yaml -f compose.test.yaml "$@"
+}
+
+inbox_fixture build attention runner
+inbox_fixture up -d --no-build attention
+inbox_fixture run --rm --no-deps --entrypoint /opt/attention/bin/python \
+  runner /checks/snapshot.py
+inbox_fixture run --rm --no-deps runner
+inbox_fixture run --rm --no-deps --entrypoint /opt/attention/bin/python \
+  runner /checks/snapshot.py
+```
+
+The first snapshot waits for readiness. The test entrypoint exercises installed
+MCP and HTTP with separate grants. The final snapshot is a separate runner HTTP
+request over the project network. Record its full response as the baseline for
+the remaining checks. Inspect exact image IDs, service ID, network and volume
+names before running maintenance commands. Do not substitute a guessed name for
+an inspected source. Then verify the following independently:
+
+1. Use the inspected test image with `--network none`, the fixture volume at
+   `/data` and entrypoint `/opt/attention/bin/python` to run
+   `/checks/storage_fault.py apply`. Run
+   `inbox_fixture run --rm --no-deps -e ATTENTION_TEST_STORAGE_FAILURE=1 runner -k storage_failure`.
+   The MCP error must contain no receipt, HTTP updates must return 503, and the
+   public snapshot must be unchanged. Remove the triggers using the same helper
+   with `remove`, including after a failed probe before reusing the fixture.
+2. Restart the exact service container. Wait with the snapshot probe and compare
+   the full JSON to the baseline.
+3. Stop and remove the exact service container, leaving its volume intact. Run
+   `inbox_fixture up -d --no-build attention` again, verify a new service ID on
+   the same fixture volume, and compare the full snapshot to the baseline.
+4. Stop the service. Use the test image offline with the stopped fixture volume
+   mounted read-only at `/source` and a new private volume at `/data` to run the
+   backup helper. Restore from the backup volume to another empty volume. Before
+   either service restarts, verify restore refuses both nonempty targets (original
+   and restored), as described in [Back up and restore stopped state](#back-up-and-restore-stopped-state).
+   Verify the original and restored states in turn using the same runtime image
+   and settings on the proof network. Each must match the full baseline snapshot.
+5. Run the inspected runtime image in isolated, nonpublished one-off containers
+   without using the fixture database. Verify missing, empty or equal grants, and
+   distinct grants with `ATTENTION_DB_PATH=/missing/attention.sqlite`, each exit
+   nonzero with `{"error": "startup_failed"}`.
+
+Always stop/remove proof-owned one-off containers, including any manually started
+restore subject, before `inbox_fixture down -v`. Check that only the disposable
+project's containers, network and volumes were removed. Remove any separately
+created backup or restore volumes and test images by recorded identity once
+their evidence is captured; never prune unrelated resources.
