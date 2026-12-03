@@ -1,39 +1,17 @@
-from collections.abc import Iterator
-from dataclasses import dataclass
 from math import isfinite
 from typing import Protocol
 
-from .dispatch_contracts import (
-    AssignmentId,
-    AssignmentSubmission,
-    CommitId,
-    DispatchModel,
-    TaskState,
-)
+from .execution_contracts import AssignmentId, CommitId, ExecutionModel, ExecutionTarget, TaskState
 
 
-class DispatchUnavailable(Exception):
-    """A dependency could not establish an authoritative observation."""
-
-
-class AssignmentNotFound(Exception):
-    """The durable assignment store authoritatively has no such identity."""
-
-
-@dataclass(frozen=True)
-class AssignmentRecord:
-    assignment_id: str
-    submission: AssignmentSubmission
-    issue_number: int | None = None
-    dispatch_confirmed: bool = False
-    source_repository: str | None = None
-    dispatch_namespace: str | None = None
+class ExecutionUnavailable(Exception):
+    """A dependency could not establish an authoritative execution observation."""
 
 
 FileIdentity = tuple[int, int]
 
 
-class WorkspaceReceipt(DispatchModel):
+class WorkspaceReceipt(ExecutionModel):
     token: AssignmentId
     root: FileIdentity
     attempt: FileIdentity
@@ -43,7 +21,7 @@ class WorkspaceReceipt(DispatchModel):
     packet: FileIdentity
 
 
-class Attempt(DispatchModel):
+class Attempt(ExecutionModel):
     assignment_id: AssignmentId
     issue_number: int
     repository: str
@@ -65,6 +43,13 @@ class Attempt(DispatchModel):
     local_packet_expired: bool = False
     published_packet_expired: bool = False
 
+    def matches_target(self, target: ExecutionTarget) -> bool:
+        return (
+            self.assignment_id == target.assignment_id
+            and self.issue_number == target.issue_number
+            and self.repository == target.repository
+        )
+
     @property
     def confirmed_stop(self) -> float | None:
         start, stop = self.started_at, self.stopped_at
@@ -82,21 +67,11 @@ class Attempt(DispatchModel):
         return None
 
 
-class AssignmentRecords(Protocol):
-    def preserve(self, record: AssignmentRecord) -> None: ...
-
-    def bind_issue(self, assignment_id: str, issue_number: int) -> None: ...
-
-    def confirm_dispatch(self, assignment_id: str) -> None: ...
-
-    def read(self, assignment_id: str) -> AssignmentRecord: ...
-
-    def for_issue(self, issue_number: int) -> AssignmentRecord | None: ...
-
+class AttemptRecords(Protocol):
     def claim(self, attempt: Attempt) -> bool: ...
 
     def save_attempt(self, attempt: Attempt) -> None: ...
 
     def read_attempt(self, assignment_id: str) -> Attempt | None: ...
 
-    def attempts(self, namespace: str) -> Iterator[tuple[AssignmentRecord, Attempt]]: ...
+    def claims(self) -> tuple[tuple[str, int], ...]: ...

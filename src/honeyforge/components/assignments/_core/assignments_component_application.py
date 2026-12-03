@@ -1,44 +1,41 @@
 from uuid import uuid4
 
-from .assignment_execution import AssignmentExecution
-from .assignment_readback import AssignmentReadback
-from .assignment_records import AssignmentRecord, AssignmentRecords, Attempt, DispatchUnavailable
-from .assignment_retention import AssignmentRetention
-from .dispatch_contracts import (
-    AssignmentEvent,
+from ...executions import (
+    ExecutionReadback,
+    ExecutionsComponent,
+    ExecutionTarget,
+    ExecutionUnavailable,
+    ExecutionWork,
+    PacketAvailability,
+    SourceAvailability,
+)
+from .assignment_contracts import (
     AssignmentObservation,
     AssignmentResult,
     AssignmentSubmission,
     DispatchOptions,
-    EventOutcome,
-    PacketAvailability,
     ResultView,
-    RetentionSummary,
-    SourceAvailability,
     SubmissionOutcome,
 )
+from .assignment_records import AssignmentRecord, AssignmentRecords, AssignmentUnavailable
 from .forgejo_submission import ForgejoSubmission
 from .source_catalog import SourceCatalog
 
 
-class DispatchComponentApplication:
+class AssignmentsComponentApplication:
     def __init__(
         self,
         catalog: SourceCatalog,
         records: AssignmentRecords,
         forgejo: ForgejoSubmission,
         dispatch_namespace: str,
-        readback: AssignmentReadback,
-        execution: AssignmentExecution | None,
-        retention: AssignmentRetention | None,
+        executions: ExecutionsComponent,
     ) -> None:
         self._catalog = catalog
         self._records = records
         self._forgejo = forgejo
         self._dispatch_namespace = dispatch_namespace
-        self._readback = readback
-        self._execution = execution
-        self._retention = retention
+        self._executions = executions
 
     def get_dispatch_options(self, cursor: str | None = None) -> DispatchOptions:
         return self._catalog.page(cursor)
@@ -64,7 +61,7 @@ class DispatchComponentApplication:
                 dispatch_namespace=self._dispatch_namespace,
             )
             self._records.preserve(record)
-        except DispatchUnavailable:
+        except AssignmentUnavailable:
             return SubmissionOutcome(
                 outcome="rejected",
                 message="Intake unavailable; issue create not attempted",
@@ -73,7 +70,7 @@ class DispatchComponentApplication:
         # The durable record precedes the sole create attempt. No recovery path writes.
         try:
             issue_number = self._forgejo.create_issue(record)
-        except DispatchUnavailable:
+        except AssignmentUnavailable:
             return SubmissionOutcome(
                 outcome="unknown",
                 assignment_id=record.assignment_id,
@@ -94,7 +91,7 @@ class DispatchComponentApplication:
                     assignment_id=record.assignment_id,
                     message=("Issue and dispatch request confirmed; worker start is not confirmed"),
                 )
-        except DispatchUnavailable:
+        except AssignmentUnavailable:
             pass
 
         return SubmissionOutcome(
@@ -102,37 +99,6 @@ class DispatchComponentApplication:
             assignment_id=record.assignment_id,
             message="Issue known; dispatch unconfirmed. No retry was made.",
         )
-
-    def get_assignment(self, assignment_id: str) -> AssignmentObservation:
-        record = self._records.read(assignment_id)
-        attempt = self._records.read_attempt(assignment_id)
-
-        if attempt is not None:
-            self._check_binding(record, attempt)
-            return self._readback.observe(record, attempt)
-
-        return self._waiting(record)
-
-    def handle_assignment_event(self, event: AssignmentEvent) -> EventOutcome:
-        if self._execution is None:
-            raise DispatchUnavailable("Assignment execution is not configured")
-
-        return self._execution.handle(event)
-
-    def expire_results(self) -> RetentionSummary:
-        if self._retention is None:
-            raise DispatchUnavailable("Trusted Dispatch maintenance is not configured")
-
-        return self._retention.expire()
-
-    def _check_binding(self, record: AssignmentRecord, attempt: Attempt) -> None:
-        if (
-            record.dispatch_namespace != self._dispatch_namespace
-            or attempt.assignment_id != record.assignment_id
-            or attempt.issue_number != record.issue_number
-            or attempt.repository != record.source_repository
-        ):
-            raise DispatchUnavailable("Assignment attempt binding could not be verified")
 
     def _waiting(self, record: AssignmentRecord) -> AssignmentObservation:
         requested = False
@@ -143,7 +109,7 @@ class DispatchComponentApplication:
         ):
             try:
                 requested = self._forgejo.dispatch_requested(record.issue_number)
-            except DispatchUnavailable:
+            except AssignmentUnavailable:
                 pass
 
         message = (
@@ -165,6 +131,47 @@ class DispatchComponentApplication:
             ),
         )
 
+    def requested_work(self, issue_number: int) -> ExecutionWork | None:
+        record = self._records.for_issue(issue_number)
+
+        if record is None:
+            return None
+
+        target = self._target(record)
+        source = self._catalog.sources.get(record.submission.source_id)
+
+        if target is None or source is None or source.repository != target.repository:
+            return None
+
+        if not self._forgejo.dispatch_requested(issue_number):
+            return None
+
+        return ExecutionWork(target, record.submission.instructions)
+
+    def claimed_target(self, assignment_id: str, issue_number: int) -> ExecutionTarget | None:
+        record = self._records.for_claim(assignment_id, issue_number, self._dispatch_namespace)
+        return self._target(record) if record is not None else None
+
+    def _target(self, record: AssignmentRecord) -> ExecutionTarget | None:
+        if (
+            record.issue_number is None
+            or record.source_repository is None
+            or record.dispatch_namespace != self._dispatch_namespace
+        ):
+            return None
+
+        return ExecutionTarget(
+            record.assignment_id,
+            record.issue_number,
+            record.source_repository,
+            record.submission.source_id,
+            record.submission.source_commit,
+        )
+
+    def get_assignment(self, assignment_id: str) -> AssignmentObservation:
+        observation, _ = self._inspect(assignment_id, "summary", None)
+        return observation
+
     def get_assignment_result(
         self,
         assignment_id: str,
@@ -174,14 +181,41 @@ class DispatchComponentApplication:
         if view not in ("summary", "report", "files"):
             raise ValueError("Invalid result view")
 
+        observation, readback = self._inspect(assignment_id, view, cursor)
+        result = AssignmentResult.from_observation(observation, view)
+
+        if readback is None:
+            return result
+
+        return result.model_copy(
+            update=dict(text=readback.text, files=readback.files, next_cursor=readback.next_cursor)
+        )
+
+    def _inspect(
+        self, assignment_id: str, view: ResultView, cursor: str | None
+    ) -> tuple[AssignmentObservation, ExecutionReadback | None]:
         record = self._records.read(assignment_id)
-        attempt = self._records.read_attempt(assignment_id)
 
-        if attempt is not None:
-            self._check_binding(record, attempt)
-            return self._readback.result(record, attempt, view, cursor)
+        try:
+            readback = self._executions.inspect(assignment_id, self._target(record), view, cursor)
+        except ExecutionUnavailable:
+            raise AssignmentUnavailable("Assignment attempt could not be observed") from None
 
-        if cursor is not None:
-            raise ValueError("Invalid or expired result cursor; output is not ready")
+        if readback is None:
+            if cursor is not None:
+                raise ValueError("Invalid or expired result cursor; output is not ready")
 
-        return AssignmentResult.from_observation(self._waiting(record), view)
+            return self._waiting(record), None
+
+        observed = readback.observation
+        observation = AssignmentObservation(
+            assignment_id=record.assignment_id,
+            source_id=record.submission.source_id,
+            source_commit=record.submission.source_commit,
+            state=observed.state,
+            stop_confirmed=observed.stop_confirmed,
+            source=observed.source,
+            packet=observed.packet,
+        )
+
+        return observation, readback

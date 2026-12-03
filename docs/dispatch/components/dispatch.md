@@ -1,32 +1,46 @@
-# Dispatch component internals
+# Dispatch component boundaries
 
-The [public Dispatch surface](../../../src/honeyforge/components/dispatch/__init__.py)
-exposes operations and data contracts to the MCP and Actions drivers. Core
-owns policy and ports; private infrastructure implements the ports. The
-[composition module](../../../src/honeyforge/dispatch/composition.py) selects the
-component-owned factory. The root import policy checks private imports, factory
-access, and dependency direction, including type-only imports, during wheel and
-source builds. Static checks are not runtime access control.
+Dispatch has two components in the root wheel:
 
-## Forgejo gateway
+- [Assignments](../../../src/honeyforge/components/assignments/__init__.py)
+  owns the permitted source catalog, fixed work, submission, and the assignment
+  view exposed by MCP. It supplies the original instructions and the issue's
+  binding to a pinned source; edits to the issue body cannot change either.
+- [Executions](../../../src/honeyforge/components/executions/__init__.py)
+  owns event authorization, the durable attempt claim, workspace preparation,
+  and independent source and packet handling. It supplies read-only execution
+  observations to Assignments.
+
+The [composition module](../../../src/honeyforge/dispatch/composition.py) selects
+both component-owned factories. Each component's core owns policy and ports;
+private infrastructure implements them. The root import policy checks private
+imports, factory access, dependency direction, and cycles, including type-only
+imports, during wheel and source builds. Static checks are not runtime access
+control.
+
+## Forgejo operations
 
 The [stdio launcher](../../../src/honeyforge/dispatch/main.py) owns the HTTPX client
 for the lifetime of the server. It disables ambient HTTPX environment settings
 and transport retries. The private
-[Forgejo gateway](../../../src/honeyforge/components/dispatch/_infrastructure/forgejo_assignment_gateway.py)
+[submission adapter](../../../src/honeyforge/components/assignments/_infrastructure/forgejo_assignment_gateway.py)
 uses that client for commit and issue operations against the configured Forgejo
 instance, without following redirects. It makes no retry after an uncertain
 write: a lost response does not establish that Forgejo made no change.
 
 ## SQLite records
 
-The [SQLite adapter](../../../src/honeyforge/components/dispatch/_infrastructure/sqlite_assignment_records.py)
-stores the original source, commit, and instructions under a local assignment
-ID before issue creation. A write-once issue claim takes effect before checkout
-or invocation. It remains authoritative after restart and is not released by
-failure, stop, or retention expiry. Separate issue numbers are not deduplicated.
-A new database is created with mode `0600`; existing permissions are not changed.
-Reads use read-only SQLite connections.
+Both components use the existing operator-configured SQLite database, but
+each adapter accesses only its own tables. Assignments stores the original
+source, commit, and instructions under a local assignment ID before issue
+creation. Executions claims the issue and assignment before checkout or
+invocation. The claim remains authoritative after restart and is not released
+by failure, stop, or retention expiry. Separate issue numbers are not
+deduplicated.
+
+A new database is created with mode `0600`; existing permissions are not
+changed. Reads use read-only SQLite connections. No record migration is
+required for this layout.
 
 ## Execution and readback
 
@@ -49,7 +63,7 @@ last at most 15 minutes and do not survive an MCP server restart.
 
 ## Source catalog cursors
 
-The [source catalog](../../../src/honeyforge/components/dispatch/_core/source_catalog.py)
+The [source catalog](../../../src/honeyforge/components/assignments/_core/source_catalog.py)
 pages up to 50 sources in source-ID order. Its signed cursors bind an offset
 to the catalog snapshot and expire 15 minutes from the start of paging, not
 15 minutes from the previous page. A restart changes the signing key, so even

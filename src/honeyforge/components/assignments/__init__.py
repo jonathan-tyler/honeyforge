@@ -1,8 +1,6 @@
-"""Supported Dispatch operations and observations."""
+"""Selection, submission, and inspection of fixed work."""
 
-from ._core.assignment_records import AssignmentNotFound, DispatchUnavailable
-from ._core.dispatch_contracts import (
-    AssignmentEvent,
+from ._core.assignment_contracts import (
     AssignmentId,
     AssignmentObservation,
     AssignmentResult,
@@ -10,27 +8,23 @@ from ._core.dispatch_contracts import (
     CommitId,
     Cursor,
     DispatchOptions,
-    EventOutcome,
     ResultView,
-    RetentionSummary,
     SubmissionOutcome,
 )
-from .dispatch_component import DispatchComponent
+from ._core.assignment_records import AssignmentNotFound, AssignmentUnavailable
+from .assignments_component import AssignmentsComponent
 
 __all__ = [
-    "AssignmentEvent",
     "AssignmentId",
     "AssignmentNotFound",
     "AssignmentObservation",
     "AssignmentResult",
     "AssignmentSubmission",
+    "AssignmentUnavailable",
+    "AssignmentsComponent",
     "CommitId",
     "Cursor",
-    "DispatchComponent",
     "DispatchOptions",
-    "DispatchUnavailable",
-    "EventOutcome",
     "ResultView",
-    "RetentionSummary",
     "SubmissionOutcome",
 ]

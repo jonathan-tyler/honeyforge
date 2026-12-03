@@ -6,7 +6,7 @@ import secrets
 import time
 from dataclasses import dataclass
 
-from .dispatch_contracts import DispatchOptions, SourceOption
+from .assignment_contracts import DispatchOptions, SourceOption
 
 
 @dataclass(frozen=True)

@@ -1,18 +1,22 @@
 from pathlib import Path
 
 import httpx
+from pydantic import BaseModel, ValidationError
 
-from .._core.assignment_execution import (
-    AttemptInput,
+from .._core.attempt_records import ExecutionUnavailable
+from .._core.execute import (
     CollectedPacket,
     PublishedPacket,
     PublishedSource,
 )
-from .._core.assignment_records import DispatchUnavailable
-from .._core.assignment_retention import PacketExpiry
-from .forgejo_assignment_gateway import ForgejoAssignmentGateway
+from .._core.execution_contracts import ExecutionTarget
+from .._core.retention import PacketExpiry
 from .git_results import ForgejoGit
 from .result_archive import ARCHIVE_LIMIT, decode_archive
+
+
+class ForgejoCommit(BaseModel):
+    sha: str
 
 
 class ForgejoResults:
@@ -22,7 +26,6 @@ class ForgejoResults:
         origin: str,
         owner: str,
         token: str,
-        gateway: ForgejoAssignmentGateway,
         git: ForgejoGit | None,
         storage: Path | None,
         *,
@@ -37,22 +40,21 @@ class ForgejoResults:
             "Accept-Encoding": "identity",
         }
         self._git = git
-        self._gateway = gateway
         self._storage = storage
 
-    def packet_location(self, attempt: AttemptInput) -> str:
+    def packet_location(self, attempt: ExecutionTarget) -> str:
         return f"{self._packets}/{attempt.assignment_id}/result.zip"
 
-    def source_location(self, attempt: AttemptInput) -> str:
+    def source_location(self, attempt: ExecutionTarget) -> str:
         return f"{self._origin}/{attempt.repository}"
 
-    def publish_source(self, attempt: AttemptInput, head: str) -> None:
+    def publish_source(self, attempt: ExecutionTarget, head: str) -> None:
         if self._git is None or self._storage is None:
-            raise DispatchUnavailable("Source publication is not configured")
+            raise ExecutionUnavailable("Source publication is not configured")
 
         self._git.publish(attempt, self._storage / attempt.assignment_id / "source.git", head)
 
-    def publish_packet(self, attempt: AttemptInput, packet: CollectedPacket) -> None:
+    def publish_packet(self, attempt: ExecutionTarget, packet: CollectedPacket) -> None:
         try:
             with self._client.stream(
                 "PUT",
@@ -63,24 +65,50 @@ class ForgejoResults:
                 timeout=30,
             ) as response:
                 if response.status_code != 201:
-                    raise DispatchUnavailable("Packet publication unconfirmed")
+                    raise ExecutionUnavailable("Packet publication unconfirmed")
         except httpx.HTTPError:
-            raise DispatchUnavailable("Packet publication unconfirmed") from None
+            raise ExecutionUnavailable("Packet publication unconfirmed") from None
 
-    def read_source(self, attempt: AttemptInput) -> PublishedSource | None:
+    def read_source(self, attempt: ExecutionTarget) -> PublishedSource | None:
         if self._git is None:
-            raise DispatchUnavailable("Source inspection is not configured")
+            raise ExecutionUnavailable("Source inspection is not configured")
 
         source = self._git.read(attempt)
 
-        if source is not None and not self._gateway.source_exists(
-            attempt.repository, source.head_commit
-        ):
-            raise DispatchUnavailable("Published Git commit is not readable")
+        if source is not None:
+            self._verify_commit(attempt.repository, source.head_commit)
 
         return source
 
-    def read_packet(self, attempt: AttemptInput, digest: str) -> PublishedPacket | None:
+    def _verify_commit(self, repository: str, commit: str) -> None:
+        url = f"{self._origin}/api/v1/repos/{repository}/git/commits/{commit}"
+        headers = {
+            "Authorization": self._headers["Authorization"],
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        }
+
+        try:
+            with self._client.stream(
+                "GET", url, headers=headers, follow_redirects=False, timeout=10
+            ) as response:
+                if response.status_code != 200:
+                    raise ExecutionUnavailable("Published Git commit is not readable")
+
+                content = bytearray()
+
+                for chunk in response.iter_bytes():
+                    if len(content) + len(chunk) > 1024 * 1024:
+                        raise ExecutionUnavailable("Forgejo response exceeds inspection bound")
+
+                    content.extend(chunk)
+
+                if ForgejoCommit.model_validate_json(bytes(content)).sha != commit:
+                    raise ExecutionUnavailable("Published Git commit does not match the ref")
+        except (httpx.HTTPError, ValidationError):
+            raise ExecutionUnavailable("Published Git commit could not be verified") from None
+
+    def read_packet(self, attempt: ExecutionTarget, digest: str) -> PublishedPacket | None:
         location = self.packet_location(attempt)
 
         try:
@@ -98,21 +126,21 @@ class ForgejoResults:
                     response.status_code != 200
                     or response.headers.get("Content-Encoding", "identity") != "identity"
                 ):
-                    raise DispatchUnavailable("Packet observation unavailable")
+                    raise ExecutionUnavailable("Packet observation unavailable")
 
                 content = bytearray()
 
                 for chunk in response.iter_bytes(chunk_size=65536):
                     if len(content) + len(chunk) > ARCHIVE_LIMIT:
-                        raise DispatchUnavailable("Published packet exceeds transport bound")
+                        raise ExecutionUnavailable("Published packet exceeds transport bound")
 
                     content.extend(chunk)
         except httpx.HTTPError:
-            raise DispatchUnavailable("Packet observation unavailable") from None
+            raise ExecutionUnavailable("Packet observation unavailable") from None
 
         return decode_archive(bytes(content), digest, location, attempt)
 
-    def expire_packet(self, inputs: AttemptInput, digest: str) -> PacketExpiry:
+    def expire_packet(self, inputs: ExecutionTarget, digest: str) -> PacketExpiry:
         try:
             packet = self.read_packet(inputs, digest)
 
@@ -136,5 +164,5 @@ class ForgejoResults:
                     return "withheld"
 
             return "expired" if self.read_packet(inputs, digest) is None else "withheld"
-        except (httpx.HTTPError, DispatchUnavailable):
+        except (httpx.HTTPError, ExecutionUnavailable):
             return "withheld"

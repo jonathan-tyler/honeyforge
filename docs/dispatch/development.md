@@ -21,9 +21,9 @@ Runner compatibility, worker isolation, or production launcher stop guarantees.
 ## Verify the regular install
 
 Build from the repository root with `uv build --wheel --out-dir output/dispatch`.
-The root wheel contains the Dispatch component and its MCP and Actions commands. The
+The root wheel contains Assignments, Executions, and the Dispatch commands. The
 [root packaging check](../../tests/packaging/verify_installed.py) inspects the
-wheel for one component, command metadata, and the MIT license. It also checks
+wheel for both components, command metadata, and the MIT license. It also checks
 installed Attention Inbox startup independently.
 
 For Dispatch behavior, install the root wheel and locked dependencies, including

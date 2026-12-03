@@ -7,15 +7,22 @@ from pathlib import Path
 APPLICATION = "honeyforge"
 COMPONENTS = f"{APPLICATION}.components."
 INBOX = f"{COMPONENTS}attention_inbox"
-DISPATCH = f"{COMPONENTS}dispatch"
-SQLITE_OWNERS = (f"{INBOX}._infrastructure", f"{DISPATCH}._infrastructure", f"{INBOX}.tests")
+ASSIGNMENTS = f"{COMPONENTS}assignments"
+EXECUTIONS = f"{COMPONENTS}executions"
+SQLITE_OWNERS = (
+    f"{INBOX}._infrastructure",
+    f"{INBOX}.tests",
+    f"{ASSIGNMENTS}._infrastructure",
+    f"{EXECUTIONS}._infrastructure",
+)
 FACTORY_CONSUMERS = {
     f"{INBOX}.attention_inbox_component_factories": {
         f"{APPLICATION}.composition",
         f"{INBOX}.tests.conftest",
         f"{INBOX}.tests.test_construction",
     },
-    f"{DISPATCH}.dispatch_component_factories": {f"{APPLICATION}.dispatch.composition"},
+    f"{ASSIGNMENTS}.assignments_component_factories": {f"{APPLICATION}.dispatch.composition"},
+    f"{EXECUTIONS}.executions_component_factories": {f"{APPLICATION}.dispatch.composition"},
 }
 DISPATCH_CORE_LIBRARIES = {"base64", "hashlib", "hmac", "pydantic", "secrets", "time"}
 CORE_LIBRARIES = {
@@ -112,9 +119,10 @@ def check(source_root: Path, consumer_roots: tuple[Path, ...] = ()) -> list[str]
                     owner
                     and target_owner
                     and owner != target_owner
-                    and DISPATCH in (owner, target_owner)
+                    and {ASSIGNMENTS, EXECUTIONS}.intersection((owner, target_owner))
+                    and (owner, target_owner) != (ASSIGNMENTS, EXECUTIONS)
                 ):
-                    violation = "Dispatch must be independent of sibling components"
+                    violation = "forbidden Dispatch component dependency"
 
                 if (
                     owner
@@ -126,7 +134,7 @@ def check(source_root: Path, consumer_roots: tuple[Path, ...] = ()) -> list[str]
                 if owner and "._core" in name and violation is None:
                     library = target.split(".", 1)[0]
                     allowed_library = library in CORE_LIBRARIES or (
-                        owner == DISPATCH and library in DISPATCH_CORE_LIBRARIES
+                        owner in (ASSIGNMENTS, EXECUTIONS) and library in DISPATCH_CORE_LIBRARIES
                     )
 
                     if (

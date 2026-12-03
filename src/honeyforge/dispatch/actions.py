@@ -6,8 +6,9 @@ from types import FrameType
 
 import httpx
 
-from ..components.dispatch import AssignmentEvent, DispatchUnavailable
-from .composition import create_dispatch
+from ..components.assignments import AssignmentUnavailable
+from ..components.executions import AssignmentEvent, ExecutionUnavailable
+from .composition import create_components
 
 
 def assignment_event(environment: Mapping[str, str]) -> AssignmentEvent | None:
@@ -40,9 +41,9 @@ def main() -> None:
         config = Path(os.environ["HONEYFORGE_DISPATCH_CONFIG"])
 
         with httpx.Client(transport=httpx.HTTPTransport(retries=0), trust_env=False) as client:
-            component = create_dispatch(config, client)
-            print(component.handle_assignment_event(event))
+            assignments, executions = create_components(config, client)
+            print(executions.handle_assignment_event(event, assignments.requested_work))
     except KeyboardInterrupt:
         raise SystemExit("Dispatch cancelled; any existing claim is preserved") from None
-    except (KeyError, ValueError, OSError, DispatchUnavailable):
+    except (KeyError, ValueError, OSError, AssignmentUnavailable, ExecutionUnavailable):
         raise SystemExit("Dispatch event or trusted execution is unavailable") from None

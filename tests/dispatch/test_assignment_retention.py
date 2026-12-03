@@ -12,9 +12,9 @@ from fastmcp import Client
 from fastmcp.client.transports import FastMCPTransport
 from fastmcp.exceptions import ToolError
 
-from honeyforge.components.dispatch import DispatchUnavailable
+from honeyforge.components.executions import ExecutionUnavailable
 from honeyforge.dispatch.actions import main as handle_issue
-from honeyforge.dispatch.composition import create_application, create_dispatch
+from honeyforge.dispatch.composition import create_application, create_components
 from honeyforge.dispatch.maintenance import main as run_scheduled_maintenance
 
 from .assignment_environment import INSTRUCTIONS, AssignmentEnvironment, assignment_environment, git
@@ -89,8 +89,10 @@ async def test_exact_deadlines_preserve_claim_and_published_source(
         other_package = packet_path.removesuffix("result.zip") + "other.zip"
         env.substitute.packets[other_package] = b"another package member"
 
-        with pytest.raises(DispatchUnavailable, match="not configured"):
-            create_dispatch(env.config, http).expire_results()
+        assignments, executions = create_components(env.config, http)
+
+        with pytest.raises(ExecutionUnavailable, match="not configured"):
+            executions.expire_results(assignments.claimed_target)
 
         _maintain(env, monkeypatch, STOP + THREE_DAYS - 1)
         assert checkout.is_dir() and (run / "source.git").is_dir()

@@ -3,8 +3,9 @@ import re
 import subprocess
 from pathlib import Path
 
-from .._core.assignment_execution import AttemptInput, PublishedSource
-from .._core.assignment_records import DispatchUnavailable
+from .._core.attempt_records import ExecutionUnavailable
+from .._core.execute import PublishedSource
+from .._core.execution_contracts import ExecutionTarget
 
 GIT_ENV = {
     "PATH": "/usr/bin:/bin",
@@ -61,18 +62,18 @@ def git(
             check=False,
         )
     except (OSError, subprocess.TimeoutExpired):
-        raise DispatchUnavailable("Git operation could not be observed") from None
+        raise ExecutionUnavailable("Git operation could not be observed") from None
 
     if result.returncode:
         if allow_failure and result.returncode == 1:
             return ""
 
-        raise DispatchUnavailable("Git operation was not confirmed")
+        raise ExecutionUnavailable("Git operation was not confirmed")
 
     try:
         return result.stdout.decode("ascii").strip()
     except UnicodeDecodeError:
-        raise DispatchUnavailable("Git response could not be read") from None
+        raise ExecutionUnavailable("Git response could not be read") from None
 
 
 class ForgejoGit:
@@ -81,11 +82,11 @@ class ForgejoGit:
         basic = base64.b64encode(f"{username}:{token}".encode()).decode("ascii")
         self._auth = f"Authorization: Basic {basic}"
 
-    def _location(self, attempt: AttemptInput) -> str:
+    def _location(self, attempt: ExecutionTarget) -> str:
         return f"{self._origin}/{attempt.repository}"
 
-    def fetch(self, attempt: AttemptInput, bare: Path) -> None:
-        pinned = attempt.submission.source_commit
+    def fetch(self, attempt: ExecutionTarget, bare: Path) -> None:
+        pinned = attempt.source_commit
         git(
             "fetch",
             "--quiet",
@@ -98,11 +99,11 @@ class ForgejoGit:
         observed = git("rev-parse", "--verify", "FETCH_HEAD^{commit}", directory=bare)
 
         if observed != pinned:
-            raise DispatchUnavailable("Pinned commit could not be checked out")
+            raise ExecutionUnavailable("Pinned commit could not be checked out")
 
         git("update-ref", "refs/heads/input", pinned, directory=bare)
 
-    def publish(self, attempt: AttemptInput, bare: Path, head: str) -> None:
+    def publish(self, attempt: ExecutionTarget, bare: Path, head: str) -> None:
         # An empty expected value permits creation only, never moving an existing ref.
         git(
             "push",
@@ -114,7 +115,7 @@ class ForgejoGit:
             auth=self._auth,
         )
 
-    def read(self, attempt: AttemptInput) -> PublishedSource | None:
+    def read(self, attempt: ExecutionTarget) -> PublishedSource | None:
         location = self._location(attempt)
         observed = git(
             "ls-remote",
@@ -136,6 +137,6 @@ class ForgejoGit:
             or ref != attempt.result_ref
             or not re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", head)
         ):
-            raise DispatchUnavailable("Published Git ref could not be verified")
+            raise ExecutionUnavailable("Published Git ref could not be verified")
 
         return PublishedSource(location, head)

@@ -6,8 +6,8 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 
-from .._core.assignment_records import Attempt, FileIdentity
-from .._core.assignment_retention import CopyState, LocalOutput
+from .._core.attempt_records import Attempt, FileIdentity
+from .._core.retention import CopyState, LocalOutput
 
 DIRECTORY_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 OWNERSHIP_ATTRIBUTE = "user.honeyforge.dispatch"

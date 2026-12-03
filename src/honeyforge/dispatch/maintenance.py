@@ -3,8 +3,9 @@ from pathlib import Path
 
 import httpx
 
-from ..components.dispatch import DispatchUnavailable
-from .composition import create_dispatch
+from ..components.assignments import AssignmentUnavailable
+from ..components.executions import ExecutionUnavailable
+from .composition import create_components
 
 
 def main() -> None:
@@ -17,7 +18,10 @@ def main() -> None:
         config = Path(os.environ["HONEYFORGE_DISPATCH_CONFIG"])
 
         with httpx.Client(transport=httpx.HTTPTransport(retries=0), trust_env=False) as client:
-            component = create_dispatch(config, client, maintenance_repository=repository)
-            print(component.expire_results().model_dump_json())
-    except (KeyError, ValueError, OSError, DispatchUnavailable):
+            assignments, executions = create_components(
+                config, client, maintenance_repository=repository
+            )
+            result = executions.expire_results(assignments.claimed_target)
+            print(result.model_dump_json())
+    except (KeyError, ValueError, OSError, AssignmentUnavailable, ExecutionUnavailable):
         raise SystemExit("Trusted Dispatch maintenance is unavailable") from None

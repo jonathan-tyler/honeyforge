@@ -3,9 +3,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal, Protocol
 
-from .assignment_execution import AttemptInput
-from .assignment_records import AssignmentRecords, Attempt
-from .dispatch_contracts import RecoveryStatus, RetentionSummary
+from .attempt_records import Attempt, AttemptRecords
+from .execution_contracts import ExecutionTarget, RecoveryStatus, RetentionSummary
 
 SOURCE_RETENTION = 3 * 86400
 PACKET_RETENTION = 7 * 86400
@@ -22,7 +21,7 @@ class WorkspaceRetention(Protocol):
 
 
 class PacketRetention(Protocol):
-    def expire_packet(self, inputs: AttemptInput, digest: str) -> PacketExpiry: ...
+    def expire_packet(self, inputs: ExecutionTarget, digest: str) -> PacketExpiry: ...
 
 
 @dataclass(frozen=True)
@@ -83,23 +82,35 @@ def local_recovery(
 class AssignmentRetention:
     def __init__(
         self,
-        records: AssignmentRecords,
-        namespace: str,
+        records: AttemptRecords,
         workspace: WorkspaceRetention,
         packets: PacketRetention,
         clock: Callable[[], float],
     ) -> None:
         self._records = records
-        self._namespace = namespace
         self._workspace = workspace
         self._packets = packets
         self._clock = clock
 
-    def expire(self) -> RetentionSummary:
+    def expire(self, lookup: Callable[[str, int], ExecutionTarget | None]) -> RetentionSummary:
         now = self._clock()
         source_count = packet_count = uploaded_count = deferred = 0
 
-        for record, attempt in self._records.attempts(self._namespace):
+        for assignment_id, issue_number in self._records.claims():
+            target = lookup(assignment_id, issue_number)
+
+            if (
+                target is None
+                or target.assignment_id != assignment_id
+                or target.issue_number != issue_number
+            ):
+                continue
+
+            attempt = self._records.read_attempt(assignment_id)
+
+            if attempt is None or not attempt.matches_target(target):
+                continue
+
             stopped = attempt.confirmed_stop
 
             if stopped is None or now < stopped + SOURCE_RETENTION:
@@ -130,10 +141,7 @@ class AssignmentRetention:
                     packet_count += packet_expired
 
                 if not uploaded_expired and attempt.packet_digest is not None:
-                    inputs = AttemptInput(
-                        record.assignment_id, record.submission, attempt.repository
-                    )
-                    packet_status = self._packets.expire_packet(inputs, attempt.packet_digest)
+                    packet_status = self._packets.expire_packet(target, attempt.packet_digest)
                     uploaded_expired = packet_status == "expired"
                     uploaded_count += uploaded_expired
 

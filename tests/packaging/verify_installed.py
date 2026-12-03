@@ -156,15 +156,25 @@ def main() -> None:
         entrypoints = ConfigParser()
         entrypoints.read_string(archive.read(f"{info}/entry_points.txt").decode("utf-8"))
 
+        dispatch_drivers = {
+            "honeyforge-dispatch": "honeyforge.dispatch.main:main",
+            "honeyforge-dispatch-actions": "honeyforge.dispatch.actions:main",
+            "honeyforge-dispatch-retention": "honeyforge.dispatch.maintenance:main",
+        }
+
+        assert dispatch_drivers.items() <= entrypoints["console_scripts"].items()
         assert {
-            "honeyforge-dispatch",
-            "honeyforge-dispatch-actions",
-            "honeyforge-dispatch-retention",
-        } <= set(entrypoints["console_scripts"])
-        assert not any(name.startswith("honeyforge_dispatch/") for name in names)
-        assert [name for name in names if name.endswith("/dispatch_component.py")] == [
-            "honeyforge/components/dispatch/dispatch_component.py"
-        ]
+            "honeyforge/components/assignments/__init__.py",
+            "honeyforge/components/assignments/_core/assignments_component_application.py",
+            "honeyforge/components/assignments/_infrastructure/sqlite_assignment_records.py",
+            "honeyforge/components/executions/__init__.py",
+            "honeyforge/components/executions/_core/executions_component_application.py",
+            "honeyforge/components/executions/_infrastructure/sqlite_attempt_records.py",
+        } <= set(names)
+        assert not any(
+            name.startswith(("honeyforge_dispatch/", "honeyforge/components/dispatch/"))
+            for name in names
+        )
 
     requirements = work / "requirements.txt"
     run(
@@ -234,6 +244,28 @@ def main() -> None:
         assert entrypoint.returncode == 1
         assert entrypoint.stdout == ""
         assert entrypoint.stderr.strip() == '{"error": "startup_failed"}'
+
+        dispatch = subprocess.run(
+            [str(venv / "bin" / "honeyforge-dispatch")],
+            cwd=isolated,
+            env={},
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+
+        assert dispatch.returncode == 1 and not dispatch.stdout
+        assert "HONEYFORGE_DISPATCH_CONFIG" in dispatch.stderr
+
+        actions = subprocess.check_output(
+            [str(venv / "bin" / "honeyforge-dispatch-actions")],
+            cwd=isolated,
+            env={"DISPATCH_EVENT_ACTION": "edited"},
+            text=True,
+            timeout=10,
+        )
+
+        assert actions.strip() == "ignored"
         retention = subprocess.check_output(
             [str(venv / "bin" / "honeyforge-dispatch-retention")],
             cwd=isolated,

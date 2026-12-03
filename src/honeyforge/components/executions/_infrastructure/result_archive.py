@@ -6,16 +6,15 @@ import stat
 from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
-from .._core.assignment_execution import (
+from .._core.attempt_records import ExecutionUnavailable
+from .._core.execute import (
     PACKET_FILE_LIMIT,
     PACKET_LIMIT,
     REPORT_LIMIT,
-    AttemptInput,
     CollectedPacket,
     PublishedPacket,
 )
-from .._core.assignment_records import DispatchUnavailable
-from .._core.dispatch_contracts import PacketFile
+from .._core.execution_contracts import ExecutionTarget, PacketFile
 from .workspace_retention import mark_owned
 
 ARCHIVE_LIMIT = PACKET_LIMIT + 3 * 1024 * 1024
@@ -27,7 +26,7 @@ FILE_FLAGS = os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW
 
 
 def collect_archive(
-    directory: Path, storage: Path, attempt: AttemptInput, token: str | None
+    directory: Path, storage: Path, attempt: ExecutionTarget, token: str | None
 ) -> CollectedPacket:
     try:
         buffer = io.BytesIO()
@@ -93,16 +92,16 @@ def collect_archive(
                     # Keep the packet available but do not authorize deleting this local archive.
                     pass
     except (OSError, ValueError, RecursionError):
-        raise DispatchUnavailable("Result packet could not be safely collected") from None
+        raise ExecutionUnavailable("Result packet could not be safely collected") from None
 
     return CollectedPacket(hashlib.sha256(content).hexdigest(), content, files, identity)
 
 
 def decode_archive(
-    content: bytes, digest: str, location: str, attempt: AttemptInput
+    content: bytes, digest: str, location: str, attempt: ExecutionTarget
 ) -> PublishedPacket:
     if hashlib.sha256(content).hexdigest() != digest:
-        raise DispatchUnavailable("Published packet digest does not match its receipt")
+        raise ExecutionUnavailable("Published packet digest does not match its receipt")
 
     try:
         with ZipFile(io.BytesIO(content)) as archive:
@@ -154,7 +153,7 @@ def decode_archive(
 
             report = archive.read(MEMBERS + REPORT).decode("utf-8")
     except (BadZipFile, KeyError, ValueError, OSError, RuntimeError):
-        raise DispatchUnavailable("Published packet receipt is unreadable") from None
+        raise ExecutionUnavailable("Published packet receipt is unreadable") from None
 
     return PublishedPacket(location, report, tuple(sorted(files, key=lambda file: file.path)))
 
@@ -194,12 +193,12 @@ def _walk_error(error: OSError) -> None:
     raise error
 
 
-def _receipt(attempt: AttemptInput) -> bytes:
+def _receipt(attempt: ExecutionTarget) -> bytes:
     return json.dumps(
         {
             "assignment_id": attempt.assignment_id,
-            "source_id": attempt.submission.source_id,
-            "source_commit": attempt.submission.source_commit,
+            "source_id": attempt.source_id,
+            "source_commit": attempt.source_commit,
         },
         sort_keys=True,
     ).encode("utf-8")

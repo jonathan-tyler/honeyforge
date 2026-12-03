@@ -3,28 +3,28 @@ import hmac
 import secrets
 from collections.abc import Callable
 
-from .assignment_execution import (
+from .attempt_records import Attempt, ExecutionUnavailable
+from .execute import (
     TASK_TIMEOUT_SECONDS,
-    AttemptInput,
     PublishedPacket,
     PublishedSource,
     ResultPublication,
 )
-from .assignment_records import AssignmentRecord, Attempt, DispatchUnavailable
-from .assignment_retention import (
-    PACKET_RETENTION,
-    LocalRecovery,
-    WorkspaceRetention,
-    local_recovery,
-)
-from .dispatch_contracts import (
-    AssignmentObservation,
-    AssignmentResult,
+from .execution_contracts import (
+    ExecutionObservation,
+    ExecutionReadback,
+    ExecutionTarget,
     PacketAvailability,
     PublicationStatus,
     ResultView,
     SourceAvailability,
     TaskState,
+)
+from .retention import (
+    PACKET_RETENTION,
+    LocalRecovery,
+    WorkspaceRetention,
+    local_recovery,
 )
 
 REPORT_PAGE = 16 * 1024
@@ -32,7 +32,7 @@ FILE_PAGE = 50
 CURSOR_LIFETIME = 900
 
 
-class AssignmentReadback:
+class ResultReadback:
     def __init__(
         self,
         publication: ResultPublication,
@@ -44,28 +44,23 @@ class AssignmentReadback:
         self._clock = clock
         self._cursor_key = secrets.token_bytes(32)
 
-    def observe(self, record: AssignmentRecord, attempt: Attempt) -> AssignmentObservation:
-        observation, _ = self._read(record, attempt)
-        return observation
-
     def result(
         self,
-        record: AssignmentRecord,
+        inputs: ExecutionTarget,
         attempt: Attempt,
         view: ResultView,
         cursor: str | None,
-    ) -> AssignmentResult:
-        observation, packet = self._read(record, attempt)
+    ) -> ExecutionReadback:
+        observation, packet = self._read(inputs, attempt)
         snapshot = attempt.packet_digest
-        result = AssignmentResult.from_observation(observation, view)
 
         if view == "summary" or packet is None or snapshot is None:
             if cursor is not None:
                 raise ValueError("No pageable output in this view")
 
-            return result
+            return ExecutionReadback(observation)
 
-        identity = f"{record.assignment_id}:{snapshot}:{view}"
+        identity = f"{inputs.assignment_id}:{snapshot}:{view}"
         offset, expiry = self._position(identity, cursor)
 
         if view == "report":
@@ -79,28 +74,25 @@ class AssignmentReadback:
             while end < len(report) and report[end] & 0xC0 == 0x80:
                 end -= 1
 
-            return result.model_copy(
-                update=dict(
-                    text=report[offset:end].decode("utf-8"),
-                    next_cursor=self._next(identity, end, len(report), expiry),
-                )
+            return ExecutionReadback(
+                observation,
+                text=report[offset:end].decode("utf-8"),
+                next_cursor=self._next(identity, end, len(report), expiry),
             )
 
         if offset and (offset >= len(packet.files) or offset % FILE_PAGE):
             raise ValueError("File offset outside snapshot")
 
         end = offset + FILE_PAGE
-        return result.model_copy(
-            update=dict(
-                files=list(packet.files[offset:end]),
-                next_cursor=self._next(identity, end, len(packet.files), expiry),
-            )
+        return ExecutionReadback(
+            observation,
+            files=list(packet.files[offset:end]),
+            next_cursor=self._next(identity, end, len(packet.files), expiry),
         )
 
     def _read(
-        self, record: AssignmentRecord, attempt: Attempt
-    ) -> tuple[AssignmentObservation, PublishedPacket | None]:
-        inputs = AttemptInput(record.assignment_id, record.submission, attempt.repository)
+        self, inputs: ExecutionTarget, attempt: Attempt
+    ) -> tuple[ExecutionObservation, PublishedPacket | None]:
         now = self._clock()
         state = _state(attempt, now)
         source_status, source = self._source(inputs, attempt, state)
@@ -121,10 +113,7 @@ class AssignmentReadback:
         stopped = attempt.confirmed_stop
         no_stop = stopped is None
         packet_overdue = stopped is not None and now >= stopped + PACKET_RETENTION
-        observation = AssignmentObservation(
-            assignment_id=record.assignment_id,
-            source_id=record.submission.source_id,
-            source_commit=record.submission.source_commit,
+        observation = ExecutionObservation(
             state=state,
             stop_confirmed=not no_stop,
             source=SourceAvailability(
@@ -149,14 +138,14 @@ class AssignmentReadback:
         return observation, packet
 
     def _source(
-        self, inputs: AttemptInput, attempt: Attempt, state: TaskState
+        self, inputs: ExecutionTarget, attempt: Attempt, state: TaskState
     ) -> tuple[PublicationStatus, PublishedSource | None]:
         if attempt.source_head is None:
             return _uncollected(attempt, state), None
 
         try:
             source = self._publication.read_source(inputs)
-        except DispatchUnavailable:
+        except ExecutionUnavailable:
             return "unknown", None
 
         if source is None:
@@ -168,14 +157,14 @@ class AssignmentReadback:
         return "available", source
 
     def _packet(
-        self, inputs: AttemptInput, attempt: Attempt, state: TaskState
+        self, inputs: ExecutionTarget, attempt: Attempt, state: TaskState
     ) -> tuple[PublicationStatus, PublishedPacket | None]:
         if attempt.packet_digest is None:
             return _uncollected(attempt, state), None
 
         try:
             packet = self._publication.read_packet(inputs, attempt.packet_digest)
-        except DispatchUnavailable:
+        except ExecutionUnavailable:
             return "unknown", None
 
         if packet is None:

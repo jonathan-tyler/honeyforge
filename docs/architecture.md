@@ -1,8 +1,9 @@
 # honeyforge architecture
 
 honeyforge has a root Python application and an independently packaged
-terminal UI. The root wheel installs Attention Inbox and Dispatch; each has its
-own entry points and settings, and neither needs the other's services.
+terminal UI. The root wheel installs Attention Inbox and the Assignments and
+Executions components that serve Dispatch. Attention Inbox and Dispatch have
+separate entry points and settings and do not need one another's services.
 
 - [UI architecture](../ui/docs/architecture.md) covers the optional terminal
   app and its reading components. Its TypeScript and npm rules apply to `ui/`,
@@ -33,10 +34,11 @@ to its language and packaging.
 
 ## Execution handoff
 
-The Actions entrypoint claims an authorized issue before dispatching the original
-instructions and a private checkout at a pinned commit to a preconfigured worker.
+Assignments resolves the original instructions and pinned source for an issue.
+Executions claims an authorized attempt before preparing a private checkout at
+that commit and transferring the instructions to the preconfigured worker.
 The worker writes commits in that checkout and a report and supporting files in a
-separate packet. Dispatch collects and publishes the outputs independently; the
+separate packet. Executions collects and publishes the outputs independently; the
 worker does not need Forgejo access.
 
 An MCP submission is not proof that a worker ran. MCP observes task state and

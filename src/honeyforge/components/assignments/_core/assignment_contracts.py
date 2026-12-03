@@ -2,31 +2,39 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-CommitId = Annotated[str, Field(pattern=r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")]
+from ...executions import (
+    CommitId as CommitId,
+)
+from ...executions import (
+    PacketAvailability,
+    PacketFile,
+    SourceAvailability,
+    TaskState,
+)
+from ...executions import (
+    ResultView as ResultView,
+)
+
 AssignmentId = Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")]
 Cursor = Annotated[str, Field(min_length=1, max_length=2048)]
-ResultView = Literal["summary", "report", "files"]
-TaskState = Literal["waiting", "running", "finished", "failed", "unknown"]
-PublicationStatus = Literal["not_ready", "available", "missing", "expired", "unknown"]
-RecoveryStatus = Literal["not_ready", "retained", "expired", "unknown"]
 
 
-class DispatchModel(BaseModel):
+class AssignmentModel(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
 
 
-class SourceOption(DispatchModel):
+class SourceOption(AssignmentModel):
     source_id: str
     description: str
 
 
-class DispatchOptions(DispatchModel):
+class DispatchOptions(AssignmentModel):
     sources: list[SourceOption]
     worker_description: str
     next_cursor: str | None = None
 
 
-class AssignmentSubmission(DispatchModel):
+class AssignmentSubmission(AssignmentModel):
     source_id: Annotated[str, Field(min_length=1, max_length=128)]
     source_commit: CommitId
     instructions: Annotated[str, Field(min_length=1, max_length=65536)]
@@ -45,48 +53,13 @@ class AssignmentSubmission(DispatchModel):
         return value
 
 
-class AssignmentEvent(DispatchModel):
-    repository: str
-    issue_number: Annotated[int, Field(gt=0, le=2**63 - 1)]
-    actor_id: Annotated[int, Field(gt=0)]
-    label_id: Annotated[int, Field(gt=0)]
-
-
-EventOutcome = Literal["ignored", "already_claimed", "handled"]
-
-
-class SubmissionOutcome(DispatchModel):
+class SubmissionOutcome(AssignmentModel):
     outcome: Literal["submitted", "partial", "unknown", "rejected"]
     assignment_id: str | None = None
     message: Annotated[str, Field(max_length=512)]
 
 
-class RetentionSummary(DispatchModel):
-    local_source_expired: int
-    local_packet_expired: int
-    published_packet_expired: int
-    deferred: int
-
-
-class OutputAvailability(DispatchModel):
-    status: PublicationStatus
-    local_recovery: RecoveryStatus
-    retained_until: str | None = None
-    message: Annotated[str, Field(max_length=512)] | None = None
-
-
-class SourceAvailability(OutputAvailability):
-    location: str | None = None
-    result_ref: str | None = None
-    head_commit: CommitId | None = None
-
-
-class PacketAvailability(OutputAvailability):
-    artifact_location: str | None = None
-    file_count: Annotated[int, Field(ge=0, le=256)] | None = None
-
-
-class AssignmentObservation(DispatchModel):
+class AssignmentObservation(AssignmentModel):
     assignment_id: str
     source_id: str
     source_commit: CommitId
@@ -94,12 +67,6 @@ class AssignmentObservation(DispatchModel):
     stop_confirmed: bool
     source: SourceAvailability
     packet: PacketAvailability
-
-
-class PacketFile(DispatchModel):
-    path: str
-    size_bytes: int
-    artifact_location: str
 
 
 class AssignmentResult(AssignmentObservation):

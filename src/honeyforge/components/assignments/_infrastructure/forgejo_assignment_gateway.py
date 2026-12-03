@@ -3,7 +3,7 @@ import json
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from .._core.assignment_records import AssignmentRecord, DispatchUnavailable
+from .._core.assignment_records import AssignmentRecord, AssignmentUnavailable
 
 
 class ForgejoLabel(BaseModel):
@@ -63,13 +63,13 @@ class ForgejoAssignmentGateway:
                     size += len(chunk)
 
                     if size > 1024 * 1024:
-                        raise DispatchUnavailable("Forgejo response exceeds intake bound")
+                        raise AssignmentUnavailable("Forgejo response exceeds intake bound")
 
                     chunks.append(chunk)
 
                 return response.status_code, b"".join(chunks)
         except httpx.HTTPError:
-            raise DispatchUnavailable("Forgejo response unconfirmed") from None
+            raise AssignmentUnavailable("Forgejo response unconfirmed") from None
 
     def source_exists(self, repository: str, commit: str) -> bool:
         status, body = self._request("GET", f"repos/{repository}/git/commits/{commit}")
@@ -78,12 +78,12 @@ class ForgejoAssignmentGateway:
             return False
 
         if status != 200:
-            raise DispatchUnavailable("Source unavailable")
+            raise AssignmentUnavailable("Source unavailable")
 
         try:
             return ForgejoCommit.model_validate_json(body).sha == commit
         except ValidationError:
-            raise DispatchUnavailable("Source response unreadable") from None
+            raise AssignmentUnavailable("Source response unreadable") from None
 
     def create_issue(self, record: AssignmentRecord) -> int:
         payload = {
@@ -94,12 +94,12 @@ class ForgejoAssignmentGateway:
         status, body = self._request("POST", self._issues, payload)
 
         if status != 201:
-            raise DispatchUnavailable("Issue creation unconfirmed")
+            raise AssignmentUnavailable("Issue creation unconfirmed")
 
         try:
             return ForgejoCreatedIssue.model_validate_json(body).number
         except ValidationError:
-            raise DispatchUnavailable("Issue creation response unreadable") from None
+            raise AssignmentUnavailable("Issue creation response unreadable") from None
 
     def request_dispatch(self, issue_number: int) -> bool:
         status, body = self._request(
@@ -109,12 +109,12 @@ class ForgejoAssignmentGateway:
         )
 
         if status != 200:
-            raise DispatchUnavailable("Dispatch request unconfirmed")
+            raise AssignmentUnavailable("Dispatch request unconfirmed")
 
         try:
             labels = [ForgejoLabel.model_validate(value) for value in json.loads(body)]
         except (ValidationError, ValueError, TypeError):
-            raise DispatchUnavailable("Dispatch response unreadable") from None
+            raise AssignmentUnavailable("Dispatch response unreadable") from None
 
         return any(label.id == self._dispatch_label for label in labels)
 
@@ -123,14 +123,14 @@ class ForgejoAssignmentGateway:
 
         if status != 200:
             # A remote issue's absence or invisibility is not an absent local identity.
-            raise DispatchUnavailable("Issue observation unavailable")
+            raise AssignmentUnavailable("Issue observation unavailable")
 
         try:
             issue = ForgejoIssue.model_validate_json(body)
         except ValidationError:
-            raise DispatchUnavailable("Issue observation unreadable") from None
+            raise AssignmentUnavailable("Issue observation unreadable") from None
 
         if issue.number != issue_number:
-            raise DispatchUnavailable("Issue observation mismatched")
+            raise AssignmentUnavailable("Issue observation mismatched")
 
         return any(label.id == self._dispatch_label for label in issue.labels)

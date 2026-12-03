@@ -7,8 +7,9 @@ from collections.abc import Callable
 from pathlib import Path
 from uuid import uuid4
 
-from .._core.assignment_execution import AttemptInput, CollectedPacket, TaskStop
-from .._core.assignment_records import DispatchUnavailable, WorkspaceReceipt
+from .._core.attempt_records import ExecutionUnavailable, WorkspaceReceipt
+from .._core.execute import CollectedPacket, TaskStop
+from .._core.execution_contracts import ExecutionTarget
 from .git_results import ForgejoGit, git
 from .result_archive import collect_archive
 from .workspace_retention import directory, file_identity, mark_owned
@@ -20,10 +21,10 @@ class GitTaskWorkspace:
         self._command = command
         self._remote = remote
 
-    def _directory(self, attempt: AttemptInput) -> Path:
+    def _directory(self, attempt: ExecutionTarget) -> Path:
         return self._root / attempt.assignment_id
 
-    def prepare(self, attempt: AttemptInput) -> WorkspaceReceipt | None:
+    def prepare(self, attempt: ExecutionTarget, instructions: str) -> WorkspaceReceipt | None:
         run = self._directory(attempt)
 
         try:
@@ -34,19 +35,17 @@ class GitTaskWorkspace:
                 or root.st_uid != os.geteuid()
                 or root.st_mode & 0o077 != 0
             ):
-                raise DispatchUnavailable("Task storage is not a private directory")
+                raise ExecutionUnavailable("Task storage is not a private directory")
 
             run.mkdir(mode=0o700)
             (run / "worker").mkdir(mode=0o700)
             (run / "worker" / "packet").mkdir(mode=0o700)
             (run / "worker" / "home").mkdir(mode=0o700)
-            (run / "worker" / "instructions").write_bytes(
-                attempt.submission.instructions.encode("utf-8")
-            )
+            (run / "worker" / "instructions").write_bytes(instructions.encode("utf-8"))
             (run / "source.git").mkdir(mode=0o700)
             (run / "worker" / "checkout").mkdir(mode=0o700)
         except OSError:
-            raise DispatchUnavailable("Private task data could not be prepared") from None
+            raise ExecutionUnavailable("Private task data could not be prepared") from None
 
         token = uuid4().hex
 
@@ -71,9 +70,9 @@ class GitTaskWorkspace:
             # A filesystem without ownership attributes can dispatch but cannot expire local data.
             return None
 
-    def checkout(self, attempt: AttemptInput) -> None:
+    def checkout(self, attempt: ExecutionTarget) -> None:
         run = self._directory(attempt)
-        pinned = attempt.submission.source_commit
+        pinned = attempt.source_commit
         bare = run / "source.git"
         checkout = run / "worker" / "checkout"
         object_format = "sha256" if len(pinned) == 64 else "sha1"
@@ -98,10 +97,10 @@ class GitTaskWorkspace:
         git("checkout", "--quiet", "--detach", pinned, directory=checkout)
 
         if git("rev-parse", "--verify", "HEAD", directory=checkout) != pinned:
-            raise DispatchUnavailable("Task checkout does not match the pinned commit")
+            raise ExecutionUnavailable("Task checkout does not match the pinned commit")
 
     def invoke(
-        self, attempt: AttemptInput, timeout: int, on_started: Callable[[], None]
+        self, attempt: ExecutionTarget, timeout: int, on_started: Callable[[], None]
     ) -> TaskStop:
         worker = self._directory(attempt) / "worker"
 
@@ -135,7 +134,7 @@ class GitTaskWorkspace:
         try:
             on_started()
             result = process.wait(timeout=max(0, deadline - time.monotonic()))
-        except (subprocess.TimeoutExpired, KeyboardInterrupt, DispatchUnavailable):
+        except (subprocess.TimeoutExpired, KeyboardInterrupt, ExecutionUnavailable):
             try:
                 os.killpg(process.pid, signal.SIGTERM)
             except ProcessLookupError:
@@ -146,18 +145,18 @@ class GitTaskWorkspace:
 
         return TaskStop(succeeded=result == 0, confirmed=result in (0, 10))
 
-    def source_head(self, attempt: AttemptInput) -> str | None:
+    def source_head(self, attempt: ExecutionTarget) -> str | None:
         directory = self._directory(attempt)
         bare = directory / "source.git"
         checkout = directory / "worker" / "checkout"
-        pinned = attempt.submission.source_commit
+        pinned = attempt.source_commit
 
         for path in (checkout.parent, checkout, checkout / ".git"):
             try:
                 if not stat.S_ISDIR(path.lstat().st_mode):
-                    raise DispatchUnavailable("Task checkout is unsafe to collect")
+                    raise ExecutionUnavailable("Task checkout is unsafe to collect")
             except OSError:
-                raise DispatchUnavailable("Task checkout is unavailable") from None
+                raise ExecutionUnavailable("Task checkout is unavailable") from None
 
         git(
             "fetch",
@@ -178,21 +177,21 @@ class GitTaskWorkspace:
         ancestors = git("merge-base", head, pinned, directory=bare, allow_failure=True)
 
         if ancestors != pinned:
-            raise DispatchUnavailable("Result commit does not descend from the input")
+            raise ExecutionUnavailable("Result commit does not descend from the input")
 
         git("update-ref", "refs/heads/result", head, directory=bare)
         return head
 
     def collect_packet(
-        self, attempt: AttemptInput, receipt: WorkspaceReceipt | None
+        self, attempt: ExecutionTarget, receipt: WorkspaceReceipt | None
     ) -> CollectedPacket:
         run = self._directory(attempt)
 
         try:
             if not stat.S_ISDIR((run / "worker").lstat().st_mode):
-                raise DispatchUnavailable("Task packet parent is not an owned directory")
+                raise ExecutionUnavailable("Task packet parent is not an owned directory")
         except OSError:
-            raise DispatchUnavailable("Task packet is unavailable") from None
+            raise ExecutionUnavailable("Task packet is unavailable") from None
 
         return collect_archive(
             run / "worker" / "packet",

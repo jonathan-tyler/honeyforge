@@ -4,23 +4,23 @@ from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from pydantic import Field, ValidationError
 
-from ..components.dispatch import (
+from ..components.assignments import (
     AssignmentId,
     AssignmentNotFound,
     AssignmentObservation,
     AssignmentResult,
+    AssignmentsComponent,
     AssignmentSubmission,
+    AssignmentUnavailable,
     CommitId,
     Cursor,
-    DispatchComponent,
     DispatchOptions,
-    DispatchUnavailable,
     ResultView,
     SubmissionOutcome,
 )
 
 
-def create_mcp_server(component: DispatchComponent) -> FastMCP:
+def create_mcp_server(component: AssignmentsComponent) -> FastMCP:
     server = FastMCP("honeyforge dispatch", strict_input_validation=True)
     read_annotations = {"readOnlyHint": True, "idempotentHint": True}
 
@@ -86,7 +86,7 @@ def create_mcp_server(component: DispatchComponent) -> FastMCP:
             return component.get_assignment(assignment_id).model_dump(exclude_none=True)
         except AssignmentNotFound:
             raise ToolError("not_found") from None
-        except DispatchUnavailable:
+        except AssignmentUnavailable:
             raise ToolError("unavailable: assignment storage cannot be observed") from None
 
     @server.tool(output_schema=AssignmentResult.model_json_schema(), annotations=read_annotations)
@@ -111,7 +111,7 @@ def create_mcp_server(component: DispatchComponent) -> FastMCP:
             )
         except AssignmentNotFound:
             raise ToolError("not_found") from None
-        except DispatchUnavailable:
+        except AssignmentUnavailable:
             raise ToolError("unavailable: assignment storage cannot be observed") from None
         except ValueError:
             raise ToolError("Invalid or expired result cursor/view") from None
