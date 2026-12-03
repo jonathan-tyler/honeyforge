@@ -26,6 +26,7 @@ class Invocation(TypedDict):
     instructions: str
     original_marker: str
     head: NotRequired[str]
+    pid: NotRequired[int]
 
 
 def git(directory: Path, *args: str) -> str:

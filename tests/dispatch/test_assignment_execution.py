@@ -2,6 +2,8 @@ import asyncio
 import hashlib
 import io
 import json
+import os
+import select
 import signal
 import subprocess
 import time
@@ -580,7 +582,58 @@ async def test_cancellation_requests_stop_without_proving_it(tmp_path: Path) -> 
             assert (tmp_path / "private" / identity / "worker" / "checkout").is_dir()
             assert environment.deliver() == "already_claimed"
             assert not environment.substitute.packets
-            assert len(environment.invocations) == 1
+        assert len(environment.invocations) == 1
+
+
+@pytest.mark.parametrize("mode", ["resist-stop", "resist-stop-descendant"])
+async def test_cancellation_ends_signal_resistant_owned_processes(
+    tmp_path: Path, mode: str
+) -> None:
+    with assignment_environment(tmp_path, mode) as environment, httpx.Client() as http:
+        async with Client(create_application(environment.config, http)) as client:
+            identity = await _submit(client, environment)
+
+            async with environment.start_actions() as runner:
+                for _ in range(500):
+                    if environment.invocations:
+                        break
+
+                    await asyncio.sleep(0.02)
+                else:
+                    pytest.fail("Signal-resistant synthetic process did not start")
+
+                invocation = environment.invocations[0]
+                assert "pid" in invocation
+                worker = invocation["pid"]
+                descriptor = os.pidfd_open(worker)
+
+                try:
+                    watcher = select.poll()
+                    watcher.register(descriptor, select.POLLIN)
+                    runner.send_signal(signal.SIGTERM)
+                    output, error = await asyncio.wait_for(runner.communicate(), timeout=10)
+
+                    assert runner.returncode == 0, error.decode()
+                    assert output.decode().strip() == "handled"
+                    assert await asyncio.to_thread(watcher.poll, 500), (
+                        "Signal-resistant process survived supervisor shutdown"
+                    )
+                finally:
+                    try:
+                        signal.pidfd_send_signal(descriptor, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                    finally:
+                        os.close(descriptor)
+
+            observed = payload(
+                await client.call_tool("get_assignment", {"assignment_id": identity})
+            )
+
+        assert observed["state"] == "unknown" and observed["stop_confirmed"] is False
+        assert not environment.substitute.packets
+        assert environment.deliver() == "already_claimed"
+        assert len(environment.invocations) == 1
 
 
 async def test_retention_deadline_is_not_deletion_or_permission_to_replay(

@@ -76,13 +76,22 @@ def main() -> int:
             "other_attempt": probe_access(probe_root / "private" / "other-attempt" / "marker"),
         }
 
-    if mode == "hang":
+    if mode in ("hang", "resist-stop", "resist-stop-descendant"):
+        if mode == "resist-stop-descendant":
+            child = os.fork()
+
+            if child:
+                os.waitpid(child, 0)
+                return 99
 
         def stopped(_number: int, _frame: FrameType | None) -> None:
             invocations.with_name("stop-requested").touch()
-            raise SystemExit(99)
+
+            if mode == "hang":
+                raise SystemExit(99)
 
         signal.signal(signal.SIGTERM, stopped)
+        trail["pid"] = os.getpid()
 
         with invocations.open("a") as log:
             log.write(json.dumps(trail) + "\n")

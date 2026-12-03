@@ -123,8 +123,10 @@ Have the worker put UTF-8 `report.md` and supporting regular files in the packet
 directory and commit source changes to its checked-out `HEAD`. The launcher
 returns `0` (success) or `10` (task failure) only after it has confirmed the
 worker stopped; other exit statuses do not confirm stop. Dispatch requests stop
-on a ten-minute task timeout or cancellation but does not infer a confirmed
-stop from the request. Redelivery cannot launch the same issue again.
+on a ten-minute task timeout or cancellation. It gives the owned process group
+a short grace period before forcing shutdown. That cleanup does not attest to
+the stop of a worker outside the group, so Dispatch withholds collection.
+Redelivery cannot launch the same issue again.
 
 ## Interpret observations
 
