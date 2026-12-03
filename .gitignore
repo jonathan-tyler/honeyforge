@@ -6,3 +6,7 @@ dist/
 /.ingress/
 /.egress/
 /output/
+.venv/
+/.pytest_cache/
+/.ruff_cache/
+__pycache__/

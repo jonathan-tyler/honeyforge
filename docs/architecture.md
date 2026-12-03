@@ -13,14 +13,16 @@ projects to release together.
   [development guide](../dispatch/docs/development.md)
   links to the Python project's checks and component documentation. Dispatch
   does not depend on the UI.
-- [Attention Inbox operations](../attention-inbox/docs/operations.md) covers
-  durable publication over MCP and direct HTTP inspection and triage. The
-  [Python project](../attention-inbox/docs/development.md) builds independently;
-  the terminal preview still uses synthetic data and does not depend on it.
+- The [root Python application](attention-inbox/development.md) composes
+  Attention Inbox for durable publication over MCP and direct HTTP inspection
+  and triage. See [Attention Inbox operations](attention-inbox/operations.md)
+  for deployment and client behavior. The terminal preview still uses
+  synthetic data and does not depend on the root application.
 
 The [shared Compose entry](../deployment/compose.yaml) deploys only Attention
-Inbox, using the same runtime as the standalone Inbox entry. It does not change
-project packaging or add a dependency on Dispatch or the UI.
+Inbox, using the same root application build as the
+[standalone Inbox entry](../deployment/attention-inbox/compose.yaml). The two
+entries have separate project state; neither depends on Dispatch or the UI.
 
 ## Package by component
 

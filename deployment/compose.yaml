@@ -1,8 +1,8 @@
 services:
   attention:
     build:
-      context: ../attention-inbox
-      dockerfile: runtime/Containerfile
+      context: ..
+      dockerfile: deployment/attention-inbox/Containerfile
       target: runtime
     platform: linux/amd64
     environment:

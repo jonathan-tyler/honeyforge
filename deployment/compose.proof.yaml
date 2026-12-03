@@ -10,8 +10,8 @@ services:
   runner:
     profiles: [proof]
     build:
-      context: ../attention-inbox
-      dockerfile: runtime/Containerfile
+      context: ..
+      dockerfile: deployment/attention-inbox/Containerfile
       target: test
     platform: linux/amd64
     environment:
