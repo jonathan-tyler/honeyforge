@@ -29,6 +29,9 @@ def serve_substitute(substitute: ForgejoSubstitute) -> Generator[str]:
         def do_POST(self) -> None:
             self.reply()
 
+        def do_PUT(self) -> None:
+            self.reply()
+
         def reply(self) -> None:
             content = self.rfile.read(int(self.headers.get("Content-Length", "0")))
             request = httpx.Request(
@@ -99,6 +102,7 @@ async def test_stdio_process_restart_preserves_original_input_and_known_identity
             assert payload(submitted)["outcome"] == "submitted"
             identity = payload(submitted)["assignment_id"]
 
+        (original_input,) = substitute.inputs.values()
         substitute.issues[1]["body"] = "edited while service is stopped"
         restarted_transport = StdioTransport(
             executable,
@@ -121,4 +125,6 @@ async def test_stdio_process_restart_preserves_original_input_and_known_identity
         row = database.execute("SELECT submission_json FROM assignments").fetchone()
 
     assert json.loads(row[0])["instructions"] == INSTRUCTIONS
+    assert list(substitute.inputs.values()) == [original_input]
+    assert json.loads(original_input)["instructions"] == INSTRUCTIONS
     assert substitute.creates == substitute.dispatches == 1
