@@ -56,6 +56,8 @@ class ActionsForgejoSubstitute(ForgejoSubstitute):
     reject_packet: bool = False
     lose_packet_ack: bool = False
     packet_read_status: int | None = None
+    packet_delete_status: int | None = None
+    keep_deleted_packet: bool = False
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path
@@ -99,6 +101,18 @@ class ActionsForgejoSubstitute(ForgejoSubstitute):
             assert path not in self.packets
             self.packets[path] = request.content
             return httpx.Response(503 if self.lose_packet_ack else 201)
+
+        if request.method == "DELETE":
+            if self.packet_delete_status is not None:
+                return httpx.Response(self.packet_delete_status)
+
+            if path not in self.packets:
+                return httpx.Response(404)
+
+            if not self.keep_deleted_packet:
+                del self.packets[path]
+
+            return httpx.Response(204)
 
         assert request.method == "GET"
 
@@ -161,6 +175,9 @@ def serve_forgejo(substitute: ActionsForgejoSubstitute) -> Generator[str]:
             self._reply()
 
         def do_PUT(self) -> None:
+            self._reply()
+
+        def do_DELETE(self) -> None:
             self._reply()
 
         def _reply(self) -> None:

@@ -16,6 +16,7 @@ from .._core.assignment_execution import (
 )
 from .._core.assignment_records import DispatchUnavailable
 from .._core.dispatch_contracts import PacketFile
+from .workspace_retention import mark_owned
 
 ARCHIVE_LIMIT = PACKET_LIMIT + 3 * 1024 * 1024
 REPORT = "report.md"
@@ -25,7 +26,9 @@ DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 FILE_FLAGS = os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW
 
 
-def collect_archive(directory: Path, storage: Path, attempt: AttemptInput) -> CollectedPacket:
+def collect_archive(
+    directory: Path, storage: Path, attempt: AttemptInput, token: str | None
+) -> CollectedPacket:
     try:
         buffer = io.BytesIO()
         files = 0
@@ -78,12 +81,21 @@ def collect_archive(directory: Path, storage: Path, attempt: AttemptInput) -> Co
         if len(content) > ARCHIVE_LIMIT:
             raise ValueError("Result archive exceeds transport bound")
 
+        identity = None
+
         with storage.open("xb") as saved:
             saved.write(content)
+
+            if token is not None:
+                try:
+                    identity = mark_owned(saved.fileno(), token)
+                except (AttributeError, OSError):
+                    # Keep the packet available but do not authorize deleting this local archive.
+                    pass
     except (OSError, ValueError, RecursionError):
         raise DispatchUnavailable("Result packet could not be safely collected") from None
 
-    return CollectedPacket(hashlib.sha256(content).hexdigest(), content)
+    return CollectedPacket(hashlib.sha256(content).hexdigest(), content, files, identity)
 
 
 def decode_archive(
@@ -94,24 +106,57 @@ def decode_archive(
 
     try:
         with ZipFile(io.BytesIO(content)) as archive:
-            if archive.read(RECEIPT) != _receipt(attempt):
+            expected_receipt = _receipt(attempt)
+            members = archive.infolist()
+
+            if len(members) > PACKET_FILE_LIMIT + 1:
                 raise ValueError
 
-            files = tuple(
-                PacketFile(
-                    path=item.filename.removeprefix(MEMBERS),
-                    size_bytes=item.file_size,
-                    artifact_location=location,
+            files: list[PacketFile] = []
+            paths: set[str] = set()
+            size = 0
+
+            for member in members:
+                name = member.filename
+                kind = stat.S_IFMT(member.external_attr >> 16)
+
+                if member.is_dir() or kind not in (0, stat.S_IFREG) or name in paths:
+                    raise ValueError
+
+                paths.add(name)
+
+                if name == RECEIPT:
+                    if (
+                        member.file_size != len(expected_receipt)
+                        or archive.read(member) != expected_receipt
+                    ):
+                        raise ValueError
+
+                    continue
+
+                path = name.removeprefix(MEMBERS)
+                size += member.file_size
+
+                if (
+                    path == name
+                    or not _safe_path(path)
+                    or size > PACKET_LIMIT
+                    or (path == REPORT and member.file_size > REPORT_LIMIT)
+                ):
+                    raise ValueError
+
+                files.append(
+                    PacketFile(path=path, size_bytes=member.file_size, artifact_location=location)
                 )
-                for item in sorted(archive.infolist(), key=lambda info: info.filename)
-                if item.filename.startswith(MEMBERS)
-            )
+
+            if RECEIPT not in paths or len(files) > PACKET_FILE_LIMIT:
+                raise ValueError
 
             report = archive.read(MEMBERS + REPORT).decode("utf-8")
-    except (BadZipFile, KeyError, ValueError, OSError):
+    except (BadZipFile, KeyError, ValueError, OSError, RuntimeError):
         raise DispatchUnavailable("Published packet receipt is unreadable") from None
 
-    return PublishedPacket(location, report, files)
+    return PublishedPacket(location, report, tuple(sorted(files, key=lambda file: file.path)))
 
 
 def _safe_path(path: str) -> bool:

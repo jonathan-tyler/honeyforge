@@ -2,7 +2,8 @@ from uuid import uuid4
 
 from .assignment_execution import AssignmentExecution
 from .assignment_readback import AssignmentReadback
-from .assignment_records import AssignmentRecord, AssignmentRecords, DispatchUnavailable
+from .assignment_records import AssignmentRecord, AssignmentRecords, Attempt, DispatchUnavailable
+from .assignment_retention import AssignmentRetention
 from .dispatch_contracts import (
     AssignmentEvent,
     AssignmentObservation,
@@ -12,6 +13,7 @@ from .dispatch_contracts import (
     EventOutcome,
     PacketAvailability,
     ResultView,
+    RetentionSummary,
     SourceAvailability,
     SubmissionOutcome,
 )
@@ -28,6 +30,7 @@ class DispatchComponentApplication:
         dispatch_namespace: str,
         readback: AssignmentReadback,
         execution: AssignmentExecution | None,
+        retention: AssignmentRetention | None,
     ) -> None:
         self._catalog = catalog
         self._records = records
@@ -35,6 +38,7 @@ class DispatchComponentApplication:
         self._dispatch_namespace = dispatch_namespace
         self._readback = readback
         self._execution = execution
+        self._retention = retention
 
     def get_dispatch_options(self, cursor: str | None = None) -> DispatchOptions:
         return self._catalog.page(cursor)
@@ -104,7 +108,7 @@ class DispatchComponentApplication:
         attempt = self._records.read_attempt(assignment_id)
 
         if attempt is not None:
-            self._check_binding(record)
+            self._check_binding(record, attempt)
             return self._readback.observe(record, attempt)
 
         return self._waiting(record)
@@ -115,9 +119,20 @@ class DispatchComponentApplication:
 
         return self._execution.handle(event)
 
-    def _check_binding(self, record: AssignmentRecord) -> None:
-        if record.dispatch_namespace != self._dispatch_namespace:
-            raise DispatchUnavailable("Assignment belongs to another Dispatch origin")
+    def expire_results(self) -> RetentionSummary:
+        if self._retention is None:
+            raise DispatchUnavailable("Trusted Dispatch maintenance is not configured")
+
+        return self._retention.expire()
+
+    def _check_binding(self, record: AssignmentRecord, attempt: Attempt) -> None:
+        if (
+            record.dispatch_namespace != self._dispatch_namespace
+            or attempt.assignment_id != record.assignment_id
+            or attempt.issue_number != record.issue_number
+            or attempt.repository != record.source_repository
+        ):
+            raise DispatchUnavailable("Assignment attempt binding could not be verified")
 
     def _waiting(self, record: AssignmentRecord) -> AssignmentObservation:
         requested = False
@@ -163,16 +178,10 @@ class DispatchComponentApplication:
         attempt = self._records.read_attempt(assignment_id)
 
         if attempt is not None:
-            self._check_binding(record)
+            self._check_binding(record, attempt)
             return self._readback.result(record, attempt, view, cursor)
 
         if cursor is not None:
             raise ValueError("Invalid or expired result cursor; output is not ready")
 
-        observation = self._waiting(record)
-        return AssignmentResult(
-            assignment_id=assignment_id,
-            view=view,
-            source=observation.source,
-            packet=observation.packet,
-        )
+        return AssignmentResult.from_observation(self._waiting(record), view)

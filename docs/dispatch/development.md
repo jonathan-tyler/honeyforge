@@ -13,14 +13,15 @@ uv sync --locked
 
 The MCP tests use FastMCP with substituted Forgejo endpoints and disposable
 SQLite. The Actions tests run the installed command against a loopback Forgejo
-substitute, disposable Git repositories, and a deterministic task. They do not
-establish live Forgejo or Runner compatibility, worker isolation, or production
-launcher stop guarantees.
+substitute, disposable Git repositories, and a deterministic task. Retention
+checks advance a controlled clock and observe the actual spool, refs, package
+requests, and claim behavior. These checks do not establish live Forgejo or
+Runner compatibility, worker isolation, or production launcher stop guarantees.
 
 ## Verify the regular install
 
 Build from the repository root with `uv build --wheel --out-dir output/dispatch`.
-The root wheel contains the Dispatch component and both commands. The
+The root wheel contains the Dispatch component and its MCP and Actions commands. The
 [root packaging check](../../tests/packaging/verify_installed.py) inspects the
 wheel for one component, command metadata, and the MIT license. It also checks
 installed Attention Inbox startup independently.

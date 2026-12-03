@@ -1,6 +1,6 @@
 import os
 import sqlite3
-from collections.abc import Generator
+from collections.abc import Generator, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import cast
@@ -179,3 +179,27 @@ class SqliteAssignmentRecords:
             return Attempt.model_validate_json(cast(str, row[0]))
         except ValidationError:
             raise DispatchUnavailable("Attempt observation unreadable") from None
+
+    def attempts(self, namespace: str) -> Iterator[tuple[AssignmentRecord, Attempt]]:
+        with self._connection(readonly=True) as connection:
+            # Enumerate durable claims only; storage directory names never select candidates.
+            rows = connection.execute(
+                "SELECT a.assignment_id FROM assignment_attempts AS t "
+                "JOIN assignments AS a USING (assignment_id, issue_number) "
+                "JOIN assignment_bindings AS b USING (assignment_id) "
+                "WHERE b.dispatch_namespace = ? ORDER BY t.issue_number",
+                (namespace,),
+            ).fetchall()
+
+        for (identity,) in cast(list[tuple[str]], rows):
+            record = self.read(identity)
+            attempt = self.read_attempt(identity)
+
+            if (
+                attempt is not None
+                and attempt.assignment_id == identity
+                and attempt.issue_number == record.issue_number
+                and attempt.repository == record.source_repository
+                and record.dispatch_namespace == namespace
+            ):
+                yield record, attempt

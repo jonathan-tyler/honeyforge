@@ -61,6 +61,13 @@ class SubmissionOutcome(DispatchModel):
     message: Annotated[str, Field(max_length=512)]
 
 
+class RetentionSummary(DispatchModel):
+    local_source_expired: int
+    local_packet_expired: int
+    published_packet_expired: int
+    deferred: int
+
+
 class OutputAvailability(DispatchModel):
     status: PublicationStatus
     local_recovery: RecoveryStatus
@@ -95,11 +102,23 @@ class PacketFile(DispatchModel):
     artifact_location: str
 
 
-class AssignmentResult(DispatchModel):
-    assignment_id: str
+class AssignmentResult(AssignmentObservation):
     view: ResultView
-    source: SourceAvailability
-    packet: PacketAvailability
     text: str | None = None
     files: list[PacketFile] | None = None
     next_cursor: str | None = None
+
+    @classmethod
+    def from_observation(
+        cls, observation: AssignmentObservation, view: ResultView
+    ) -> "AssignmentResult":
+        return cls(
+            assignment_id=observation.assignment_id,
+            source_id=observation.source_id,
+            source_commit=observation.source_commit,
+            state=observation.state,
+            stop_confirmed=observation.stop_confirmed,
+            source=observation.source,
+            packet=observation.packet,
+            view=view,
+        )

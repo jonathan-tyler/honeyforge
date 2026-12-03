@@ -9,6 +9,7 @@ from .._core.assignment_execution import (
     PublishedSource,
 )
 from .._core.assignment_records import DispatchUnavailable
+from .._core.assignment_retention import PacketExpiry
 from .forgejo_assignment_gateway import ForgejoAssignmentGateway
 from .git_results import ForgejoGit
 from .result_archive import ARCHIVE_LIMIT, decode_archive
@@ -24,8 +25,12 @@ class ForgejoResults:
         gateway: ForgejoAssignmentGateway,
         git: ForgejoGit | None,
         storage: Path | None,
+        *,
+        exclusive_packet_namespace: bool = False,
     ) -> None:
         self._client = client
+        self._origin = origin
+        self._exclusive_packet_namespace = exclusive_packet_namespace
         self._packets = f"{origin}/api/packages/{owner}/generic/dispatch-result"
         self._headers = {
             "Authorization": f"token {token}",
@@ -35,8 +40,11 @@ class ForgejoResults:
         self._gateway = gateway
         self._storage = storage
 
-    def _location(self, attempt: AttemptInput) -> str:
+    def packet_location(self, attempt: AttemptInput) -> str:
         return f"{self._packets}/{attempt.assignment_id}/result.zip"
+
+    def source_location(self, attempt: AttemptInput) -> str:
+        return f"{self._origin}/{attempt.repository}"
 
     def publish_source(self, attempt: AttemptInput, head: str) -> None:
         if self._git is None or self._storage is None:
@@ -48,7 +56,7 @@ class ForgejoResults:
         try:
             with self._client.stream(
                 "PUT",
-                self._location(attempt),
+                self.packet_location(attempt),
                 content=packet.content,
                 headers={**self._headers, "Content-Type": "application/zip"},
                 follow_redirects=False,
@@ -73,7 +81,7 @@ class ForgejoResults:
         return source
 
     def read_packet(self, attempt: AttemptInput, digest: str) -> PublishedPacket | None:
-        location = self._location(attempt)
+        location = self.packet_location(attempt)
 
         try:
             with self._client.stream(
@@ -103,3 +111,30 @@ class ForgejoResults:
             raise DispatchUnavailable("Packet observation unavailable") from None
 
         return decode_archive(bytes(content), digest, location, attempt)
+
+    def expire_packet(self, inputs: AttemptInput, digest: str) -> PacketExpiry:
+        try:
+            packet = self.read_packet(inputs, digest)
+
+            if packet is None:
+                return "absent"
+
+            if not self._exclusive_packet_namespace:
+                return "withheld"
+
+            # Generic Package DELETE has no compare-and-delete precondition. Only the
+            # serialized trusted writer may change this namespace, including between
+            # the digest/receipt check and the exact file DELETE.
+            with self._client.stream(
+                "DELETE",
+                self.packet_location(inputs),
+                headers=self._headers,
+                follow_redirects=False,
+                timeout=10,
+            ) as response:
+                if response.status_code != 204:
+                    return "withheld"
+
+            return "expired" if self.read_packet(inputs, digest) is None else "withheld"
+        except (httpx.HTTPError, DispatchUnavailable):
+            return "withheld"

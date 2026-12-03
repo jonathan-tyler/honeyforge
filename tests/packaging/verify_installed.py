@@ -156,9 +156,11 @@ def main() -> None:
         entrypoints = ConfigParser()
         entrypoints.read_string(archive.read(f"{info}/entry_points.txt").decode("utf-8"))
 
-        assert {"honeyforge-dispatch", "honeyforge-dispatch-actions"} <= set(
-            entrypoints["console_scripts"]
-        )
+        assert {
+            "honeyforge-dispatch",
+            "honeyforge-dispatch-actions",
+            "honeyforge-dispatch-retention",
+        } <= set(entrypoints["console_scripts"])
         assert not any(name.startswith("honeyforge_dispatch/") for name in names)
         assert [name for name in names if name.endswith("/dispatch_component.py")] == [
             "honeyforge/components/dispatch/dispatch_component.py"
@@ -232,6 +234,15 @@ def main() -> None:
         assert entrypoint.returncode == 1
         assert entrypoint.stdout == ""
         assert entrypoint.stderr.strip() == '{"error": "startup_failed"}'
+        retention = subprocess.check_output(
+            [str(venv / "bin" / "honeyforge-dispatch-retention")],
+            cwd=isolated,
+            env={"DISPATCH_MAINTENANCE_EVENT": "issues"},
+            text=True,
+            timeout=10,
+        )
+
+        assert retention.strip() == "ignored"
         network_probe(root, isolated, interpreter)
 
     print(f"Packaging artifacts (repository-relative): {work.relative_to(root)}")

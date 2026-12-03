@@ -19,6 +19,7 @@ dependencies = [
 attention-server = "honeyforge.main:main"
 honeyforge-dispatch = "honeyforge.dispatch.main:main"
 honeyforge-dispatch-actions = "honeyforge.dispatch.actions:main"
+honeyforge-dispatch-retention = "honeyforge.dispatch.maintenance:main"
 
 [build-system]
 requires = ["hatchling==1.29.0"]

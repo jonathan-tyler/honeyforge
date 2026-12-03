@@ -100,8 +100,7 @@ async def test_actions_and_mcp_observe_pinned_input_and_separate_publications(
             assert observed["state"] == "finished"
             assert observed["stop_confirmed"] is True
             assert observed["source_commit"] == invocation["parent"]
-            assert summary["source"] == observed["source"]
-            assert summary["packet"] == observed["packet"]
+            assert summary == {**observed, "view": "summary"}
             assert observed["source"]["status"] == observed["packet"]["status"] == "available"
             assert observed["source"]["head_commit"] == head
             assert observed["source"]["result_ref"] == ref
@@ -191,6 +190,7 @@ async def test_new_actions_process_cannot_replay_a_claimed_issue(
         ("source", "missing", "available"),
         ("source-unreadable", "unknown", "available"),
         ("packet", "available", "missing"),
+        ("both", "missing", "missing"),
         ("unavailable", "available", "unknown"),
         ("lost-ack", "available", "available"),
     ],
@@ -203,8 +203,8 @@ async def test_publication_outcomes_are_independent_and_do_not_retry(
 ) -> None:
     with assignment_environment(tmp_path) as environment, httpx.Client() as http:
         substitute = environment.substitute
-        substitute.reject_source = failure == "source"
-        substitute.reject_packet = failure in ("packet", "unavailable")
+        substitute.reject_source = failure in ("source", "both")
+        substitute.reject_packet = failure in ("packet", "unavailable", "both")
         substitute.packet_read_status = 503 if failure == "unavailable" else None
         substitute.lose_packet_ack = failure == "lost-ack"
 
@@ -227,8 +227,8 @@ async def test_publication_outcomes_are_independent_and_do_not_retry(
             assert observed["packet"]["status"] == packet
             assert observed["source"]["local_recovery"] == "retained"
             assert observed["packet"]["local_recovery"] == "retained"
-            assert ("head_commit" in observed["source"]) == (source == "available")
-            assert ("file_count" in observed["packet"]) == (packet == "available")
+            assert observed["source"]["head_commit"] == environment.invocations[0].get("head")
+            assert observed["packet"]["file_count"] == 53
 
         work = tmp_path / "private" / identity
         assert (work / "result.zip").is_file()
@@ -461,7 +461,8 @@ async def test_retention_deadline_is_not_deletion_or_permission_to_replay(
                     await client.call_tool("get_assignment", {"assignment_id": identity})
                 )
 
-            assert during_packet_retention["source"]["local_recovery"] == "expired"
+            assert during_packet_retention["source"]["local_recovery"] == "retained"
+            assert "remains" in during_packet_retention["source"]["message"]
             assert during_packet_retention["packet"]["local_recovery"] == "retained"
 
             with monkeypatch.context() as clock:
@@ -489,8 +490,8 @@ async def test_retention_deadline_is_not_deletion_or_permission_to_replay(
 
             for output in (observed["source"], observed["packet"]):
                 assert output["status"] == "available"
-                assert output["local_recovery"] == "expired"
-                assert "deletion and loss are not established" in output["message"]
+                assert output["local_recovery"] == "retained"
+                assert "remains" in output["message"]
 
             assert (
                 hashlib.sha256((tmp_path / "assignments.sqlite3").read_bytes()).digest() == before

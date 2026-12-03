@@ -1,9 +1,14 @@
-import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol
 
-from .assignment_records import AssignmentRecords, Attempt, DispatchUnavailable
+from .assignment_records import (
+    AssignmentRecords,
+    Attempt,
+    DispatchUnavailable,
+    FileIdentity,
+    WorkspaceReceipt,
+)
 from .dispatch_contracts import (
     AssignmentEvent,
     AssignmentSubmission,
@@ -54,10 +59,14 @@ class PublishedPacket:
 class CollectedPacket:
     digest: str
     content: bytes
+    file_count: int
+    storage_identity: FileIdentity | None
 
 
 class TaskWorkspace(Protocol):
-    def prepare(self, attempt: AttemptInput) -> None: ...
+    def prepare(self, attempt: AttemptInput) -> WorkspaceReceipt | None: ...
+
+    def checkout(self, attempt: AttemptInput) -> None: ...
 
     def invoke(
         self, attempt: AttemptInput, timeout: int, on_started: Callable[[], None]
@@ -65,9 +74,9 @@ class TaskWorkspace(Protocol):
 
     def source_head(self, attempt: AttemptInput) -> str | None: ...
 
-    def collect_packet(self, attempt: AttemptInput) -> CollectedPacket: ...
-
-    def local_data(self, attempt: AttemptInput) -> tuple[bool, bool]: ...
+    def collect_packet(
+        self, attempt: AttemptInput, receipt: WorkspaceReceipt | None
+    ) -> CollectedPacket: ...
 
 
 class ResultPublication(Protocol):
@@ -78,6 +87,10 @@ class ResultPublication(Protocol):
     def read_source(self, attempt: AttemptInput) -> PublishedSource | None: ...
 
     def read_packet(self, attempt: AttemptInput, digest: str) -> PublishedPacket | None: ...
+
+    def packet_location(self, attempt: AttemptInput) -> str: ...
+
+    def source_location(self, attempt: AttemptInput) -> str | None: ...
 
 
 @dataclass(frozen=True)
@@ -97,6 +110,7 @@ class AssignmentExecution:
         policy: ExecutionPolicy,
         workspace: TaskWorkspace,
         publication: ResultPublication,
+        clock: Callable[[], float],
     ) -> None:
         self._records = records
         self._catalog = catalog
@@ -104,6 +118,7 @@ class AssignmentExecution:
         self._policy = policy
         self._workspace = workspace
         self._publication = publication
+        self._clock = clock
 
     def handle(self, event: AssignmentEvent) -> EventOutcome:
         if (
@@ -132,6 +147,7 @@ class AssignmentExecution:
             assignment_id=record.assignment_id,
             repository=source.repository,
             issue_number=event.issue_number,
+            publication_finished=False,
         )
 
         if not self._records.claim(attempt):
@@ -143,49 +159,38 @@ class AssignmentExecution:
 
     def _execute(self, attempt: Attempt, inputs: AttemptInput) -> None:
         try:
-            self._workspace.prepare(inputs)
+            ownership = self._workspace.prepare(inputs)
+            attempt = attempt.model_copy(
+                update=dict(workspace=ownership, source_local=True, packet_local=True)
+            )
         except DispatchUnavailable:
-            source_local, packet_local = self._workspace.local_data(inputs)
             self._records.save_attempt(
-                attempt.model_copy(
-                    update=dict(
-                        state="failed",
-                        stopped_at=time.time(),
-                        source_local=source_local,
-                        packet_local=packet_local,
-                        collected=True,
-                    )
-                )
+                attempt.model_copy(update=dict(state="failed", collected=True))
             )
             return
 
-        source_local, packet_local = self._workspace.local_data(inputs)
-        attempt = attempt.model_copy(
-            update=dict(source_local=source_local, packet_local=packet_local)
-        )
-
         self._records.save_attempt(attempt)
+
+        try:
+            self._workspace.checkout(inputs)
+        except DispatchUnavailable:
+            self._records.save_attempt(
+                attempt.model_copy(update=dict(state="failed", collected=True))
+            )
+            return
 
         def record_start() -> None:
             nonlocal attempt
-            attempt = attempt.model_copy(update=dict(state="running", started_at=time.time()))
+            attempt = attempt.model_copy(update=dict(state="running", started_at=self._clock()))
             self._records.save_attempt(attempt)
 
         stop = self._workspace.invoke(inputs, TASK_TIMEOUT_SECONDS, record_start)
-        source_local, packet_local = self._workspace.local_data(inputs)
-        stopped_at = time.time() if stop.confirmed else None
+        stopped_at = self._clock() if stop.confirmed else None
         state: TaskState = (
             ("finished" if stop.succeeded else "failed") if stop.confirmed else "unknown"
         )
 
-        attempt = attempt.model_copy(
-            update=dict(
-                state=state,
-                stopped_at=stopped_at,
-                source_local=source_local,
-                packet_local=packet_local,
-            )
-        )
+        attempt = attempt.model_copy(update=dict(state=state, stopped_at=stopped_at))
         self._records.save_attempt(attempt)
 
         if not stop.confirmed:
@@ -203,19 +208,21 @@ class AssignmentExecution:
             pass
 
         try:
-            packet = self._workspace.collect_packet(inputs)
+            packet = self._workspace.collect_packet(inputs, attempt.workspace)
         except DispatchUnavailable:
             pass
 
-        self._records.save_attempt(
-            attempt.model_copy(
-                update=dict(
-                    source_head=head,
-                    packet_digest=packet.digest if packet is not None else None,
-                    collected=True,
-                )
+        attempt = attempt.model_copy(
+            update=dict(
+                source_head=head,
+                packet_digest=packet.digest if packet is not None else None,
+                packet_file_count=packet.file_count if packet is not None else None,
+                packet_archive=packet.storage_identity if packet is not None else None,
+                collected=True,
             )
         )
+
+        self._records.save_attempt(attempt)
 
         if head is not None:
             try:
@@ -223,9 +230,15 @@ class AssignmentExecution:
             except DispatchUnavailable:
                 # A later read can distinguish a lost acknowledgment from nonarrival.
                 pass
+            else:
+                attempt = attempt.model_copy(update=dict(source_published=True))
 
         if packet is not None:
             try:
                 self._publication.publish_packet(inputs, packet)
             except DispatchUnavailable:
                 pass
+            else:
+                attempt = attempt.model_copy(update=dict(packet_published=True))
+
+        self._records.save_attempt(attempt.model_copy(update=dict(publication_finished=True)))

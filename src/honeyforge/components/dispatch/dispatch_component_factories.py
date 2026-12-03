@@ -7,13 +7,16 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
 from ._core.assignment_execution import AssignmentExecution, ExecutionPolicy
 from ._core.assignment_readback import AssignmentReadback
+from ._core.assignment_retention import AssignmentRetention
 from ._core.dispatch_component_application import DispatchComponentApplication
 from ._core.source_catalog import PermittedSource, SourceCatalog
+from ._infrastructure.clock import wall_time
 from ._infrastructure.forgejo_assignment_gateway import ForgejoAssignmentGateway
 from ._infrastructure.forgejo_results import ForgejoResults
 from ._infrastructure.git_results import ForgejoGit
 from ._infrastructure.sqlite_assignment_records import SqliteAssignmentRecords
 from ._infrastructure.task_workspace import GitTaskWorkspace
+from ._infrastructure.workspace_retention import FileWorkspaceRetention
 from .dispatch_component import DispatchComponent
 
 RepositoryName = Annotated[str, Field(pattern=r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")]
@@ -33,6 +36,7 @@ class ForgejoExecutionSettings(BaseModel):
     ]
     storage: Path
     command: Annotated[tuple[str, ...], Field(min_length=1)]
+    exclusive_packet_namespace: Annotated[bool, Field(strict=True)] = False
 
     @field_validator("storage")
     @classmethod
@@ -97,8 +101,20 @@ class ForgejoDispatchSettings(BaseModel):
 
 
 def create_forgejo_dispatch_component(
-    settings: ForgejoDispatchSettings, client: httpx.Client
+    settings: ForgejoDispatchSettings,
+    client: httpx.Client,
+    *,
+    maintenance_repository: str | None = None,
 ) -> DispatchComponent:
+    configuration = settings.execution
+
+    if maintenance_repository is not None and (
+        maintenance_repository != settings.dispatch_repository or configuration is None
+    ):
+        raise ValueError(
+            "Maintenance requires the configured trusted Actions repository and storage"
+        )
+
     catalog = SourceCatalog(
         tuple(
             PermittedSource(source.source_id, source.description, source.repository)
@@ -124,7 +140,6 @@ def create_forgejo_dispatch_component(
         else None
     )
 
-    configuration = settings.execution
     publication = ForgejoResults(
         client,
         settings.base_url,
@@ -133,9 +148,16 @@ def create_forgejo_dispatch_component(
         forgejo,
         git,
         configuration.storage if configuration is not None else None,
+        exclusive_packet_namespace=(
+            maintenance_repository is not None
+            and configuration is not None
+            and configuration.exclusive_packet_namespace
+        ),
     )
 
     execution = None
+    retention = None
+    local = FileWorkspaceRetention(configuration.storage) if configuration is not None else None
 
     if configuration is not None:
         if git is None:
@@ -153,13 +175,18 @@ def create_forgejo_dispatch_component(
             ),
             GitTaskWorkspace(configuration.storage, configuration.command, git),
             publication,
+            wall_time,
         )
+
+    if maintenance_repository is not None and local is not None:
+        retention = AssignmentRetention(records, namespace, local, publication, wall_time)
 
     return DispatchComponentApplication(
         catalog,
         records,
         forgejo,
         namespace,
-        AssignmentReadback(publication),
+        AssignmentReadback(publication, local, wall_time),
         execution,
+        retention,
     )

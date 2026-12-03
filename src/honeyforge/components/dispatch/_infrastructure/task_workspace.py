@@ -5,11 +5,13 @@ import subprocess
 import time
 from collections.abc import Callable
 from pathlib import Path
+from uuid import uuid4
 
 from .._core.assignment_execution import AttemptInput, CollectedPacket, TaskStop
-from .._core.assignment_records import DispatchUnavailable
+from .._core.assignment_records import DispatchUnavailable, WorkspaceReceipt
 from .git_results import ForgejoGit, git
 from .result_archive import collect_archive
+from .workspace_retention import directory, file_identity, mark_owned
 
 
 class GitTaskWorkspace:
@@ -21,9 +23,8 @@ class GitTaskWorkspace:
     def _directory(self, attempt: AttemptInput) -> Path:
         return self._root / attempt.assignment_id
 
-    def prepare(self, attempt: AttemptInput) -> None:
-        directory = self._directory(attempt)
-        pinned = attempt.submission.source_commit
+    def prepare(self, attempt: AttemptInput) -> WorkspaceReceipt | None:
+        run = self._directory(attempt)
 
         try:
             root = self._root.lstat()
@@ -35,20 +36,46 @@ class GitTaskWorkspace:
             ):
                 raise DispatchUnavailable("Task storage is not a private directory")
 
-            directory.mkdir(mode=0o700)
-            (directory / "worker").mkdir(mode=0o700)
-            (directory / "worker" / "packet").mkdir(mode=0o700)
-            (directory / "worker" / "home").mkdir(mode=0o700)
-            (directory / "worker" / "instructions").write_bytes(
+            run.mkdir(mode=0o700)
+            (run / "worker").mkdir(mode=0o700)
+            (run / "worker" / "packet").mkdir(mode=0o700)
+            (run / "worker" / "home").mkdir(mode=0o700)
+            (run / "worker" / "instructions").write_bytes(
                 attempt.submission.instructions.encode("utf-8")
             )
-            bare = directory / "source.git"
-            checkout = directory / "worker" / "checkout"
-            bare.mkdir(mode=0o700)
-            checkout.mkdir(mode=0o700)
+            (run / "source.git").mkdir(mode=0o700)
+            (run / "worker" / "checkout").mkdir(mode=0o700)
         except OSError:
             raise DispatchUnavailable("Private task data could not be prepared") from None
 
+        token = uuid4().hex
+
+        try:
+            with (
+                directory(run) as attempt_dir,
+                directory("worker", attempt_dir) as worker,
+                directory("checkout", worker) as checkout,
+                directory("source.git", attempt_dir) as source,
+                directory("packet", worker) as packet,
+            ):
+                return WorkspaceReceipt(
+                    token=token,
+                    root=file_identity(root),
+                    attempt=mark_owned(attempt_dir, token),
+                    worker=mark_owned(worker, token),
+                    checkout=mark_owned(checkout, token),
+                    source=mark_owned(source, token),
+                    packet=mark_owned(packet, token),
+                )
+        except (AttributeError, OSError):
+            # A filesystem without ownership attributes can dispatch but cannot expire local data.
+            return None
+
+    def checkout(self, attempt: AttemptInput) -> None:
+        run = self._directory(attempt)
+        pinned = attempt.submission.source_commit
+        bare = run / "source.git"
+        checkout = run / "worker" / "checkout"
         object_format = "sha256" if len(pinned) == 64 else "sha1"
         git(
             "init",
@@ -156,19 +183,20 @@ class GitTaskWorkspace:
         git("update-ref", "refs/heads/result", head, directory=bare)
         return head
 
-    def collect_packet(self, attempt: AttemptInput) -> CollectedPacket:
-        directory = self._directory(attempt)
+    def collect_packet(
+        self, attempt: AttemptInput, receipt: WorkspaceReceipt | None
+    ) -> CollectedPacket:
+        run = self._directory(attempt)
 
         try:
-            if not stat.S_ISDIR((directory / "worker").lstat().st_mode):
+            if not stat.S_ISDIR((run / "worker").lstat().st_mode):
                 raise DispatchUnavailable("Task packet parent is not an owned directory")
         except OSError:
             raise DispatchUnavailable("Task packet is unavailable") from None
 
-        return collect_archive(directory / "worker" / "packet", directory / "result.zip", attempt)
-
-    def local_data(self, attempt: AttemptInput) -> tuple[bool, bool]:
-        directory = self._directory(attempt)
-        source = os.path.lexists(directory / "source.git")
-        packet = os.path.lexists(directory / "worker" / "packet")
-        return source, packet
+        return collect_archive(
+            run / "worker" / "packet",
+            run / "result.zip",
+            attempt,
+            receipt.token if receipt is not None else None,
+        )

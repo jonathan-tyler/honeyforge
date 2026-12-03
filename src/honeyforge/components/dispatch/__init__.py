@@ -12,6 +12,7 @@ from ._core.dispatch_contracts import (
     DispatchOptions,
     EventOutcome,
     ResultView,
+    RetentionSummary,
     SubmissionOutcome,
 )
 from .dispatch_component import DispatchComponent
@@ -30,5 +31,6 @@ __all__ = [
     "DispatchUnavailable",
     "EventOutcome",
     "ResultView",
+    "RetentionSummary",
     "SubmissionOutcome",
 ]

@@ -35,8 +35,14 @@ launcher without the publication credentials in its environment. After confirmed
 stop, it checks the result commit's ancestry in a separate private Git repository
 and collects bounded output without following symlinks. Publication of the source
 ref and Forgejo Generic Package is independent. MCP confirms the exact published
-head and packet digest before exposing either result; it does not write or repair
-publication state.
+head and packet digest before reporting availability; known receipts can remain
+visible when availability changes. Reads never write or repair publication state.
+
+Scheduled maintenance starts from the durable claim and confirmed stop, not a
+scan of spool names. The storage adapter checks filesystem identities, private
+ownership markers, and mount boundaries before removing selected local copies.
+Packet expiry verifies the published bytes against the recorded digest and
+receipt and uses the Forgejo file endpoint, not package-version deletion.
 
 Result cursors bind assignment, packet digest, view, position, and expiry. They
 last at most 15 minutes and do not survive an MCP server restart.

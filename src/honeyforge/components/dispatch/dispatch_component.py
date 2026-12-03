@@ -8,6 +8,7 @@ from ._core.dispatch_contracts import (
     DispatchOptions,
     EventOutcome,
     ResultView,
+    RetentionSummary,
     SubmissionOutcome,
 )
 
@@ -20,6 +21,8 @@ class DispatchComponent(Protocol):
     def get_assignment(self, assignment_id: str) -> AssignmentObservation: ...
 
     def handle_assignment_event(self, event: AssignmentEvent) -> EventOutcome: ...
+
+    def expire_results(self) -> RetentionSummary: ...
 
     def get_assignment_result(
         self,

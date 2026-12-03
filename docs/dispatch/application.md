@@ -8,7 +8,7 @@ result packet independently.
 ## Run over stdio
 
 Install the root `honeyforge` wheel in a Python 3.13 environment. It supplies
-both Dispatch commands and does not require an Inbox service or Inbox settings.
+the Dispatch commands and does not require an Inbox service or Inbox settings.
 For a source checkout, see the [development guide](development.md).
 
 Have the MCP client launch the installed command over stdio:
@@ -138,16 +138,50 @@ copy. The separate ZIP in Forgejo's Generic Package Registry includes a receipt
 binding it to the same attempt and pinned input. A local checkout or an upload
 request alone does not establish availability.
 
-After confirmed completion, the local source is kept for at least three days
-and the packet for at least seven days, including after publication failure.
-An unconfirmed stop withholds cleanup and has no retention deadline. When a
-deadline passes, local recovery is `expired`; that does not prove data was
-deleted and does not expire published refs.
-Dispatch has no automated expiry cleanup or public repair tool. Keep claim
-records even if local output is removed; deleting or restoring the database
-from an older copy can destroy replay protection.
+After confirmed stop, Dispatch keeps the checkout and private Git copy for at
+least three days and the local packet and uploaded artifact for at least seven,
+including after publication failure. An unconfirmed stop withholds cleanup and
+has no deadline. Expiry does not remove published Git refs, so a report may still
+name a commit whose unpublished copies are no longer recoverable. A deadline is
+not proof of deletion: inspection distinguishes surviving, expired, and unknown
+copies, and can return known receipts even when content is unavailable.
+
+Keep claim records even after cleanup. Deleting the database or restoring an
+older copy can destroy replay protection. There is no MCP cleanup or repair tool.
 
 Keep the returned ID, including after a `partial` or `unknown` outcome, and
 inspect it before considering another submission. Inspection does not repair or
 retry writes. Submitting again can duplicate work, and editing the issue does
 not change the original stored instructions.
+
+## Schedule retention maintenance
+
+The `honeyforge-dispatch-retention` command is for a trusted scheduled Actions
+job on the same dedicated, capacity-one runner and Dispatch repository as
+assignment execution. It does not require checking out caller code. No schedule
+is installed by default. Bind the same private spool and database, set
+`HONEYFORGE_DISPATCH_CONFIG` through the runner, and set these job step values
+from the trusted Actions context:
+
+```yaml
+env:
+  DISPATCH_MAINTENANCE_EVENT: ${{ forgejo.event_name }}
+  DISPATCH_MAINTENANCE_REPOSITORY: ${{ forgejo.repository }}
+run: honeyforge-dispatch-retention
+```
+
+Use Linux private storage with user extended attributes. Maintenance only
+removes registered local copies with matching filesystem identity and ownership
+markers. Pre-existing workspaces without those markers and replaced, moved, or
+mounted targets may require operator investigation; do not infer ownership from
+a path or add markers to force cleanup.
+
+Forgejo's Generic Package file DELETE cannot require a matching digest. Set
+`execution.exclusive_packet_namespace` to `true` only after ensuring that no
+other job, user, or automation can add, replace, or delete files in the
+owner's `dispatch-result` package namespace while Dispatch operates. Use the
+same serialized runner for publishing and maintenance. The maintenance token
+must be authorized for exact file deletion there. Without that exclusive binding,
+local cleanup can run but uploaded copies are left alone. Review the maintenance
+summary's `deferred` count and compare MCP observations to the named storage;
+do not treat an expired deadline as proof that any copy is gone.

@@ -1,8 +1,7 @@
 import hashlib
 import hmac
 import secrets
-import time
-from datetime import UTC, datetime, timedelta
+from collections.abc import Callable
 
 from .assignment_execution import (
     TASK_TIMEOUT_SECONDS,
@@ -12,12 +11,17 @@ from .assignment_execution import (
     ResultPublication,
 )
 from .assignment_records import AssignmentRecord, Attempt, DispatchUnavailable
+from .assignment_retention import (
+    PACKET_RETENTION,
+    LocalRecovery,
+    WorkspaceRetention,
+    local_recovery,
+)
 from .dispatch_contracts import (
     AssignmentObservation,
     AssignmentResult,
     PacketAvailability,
     PublicationStatus,
-    RecoveryStatus,
     ResultView,
     SourceAvailability,
     TaskState,
@@ -29,8 +33,15 @@ CURSOR_LIFETIME = 900
 
 
 class AssignmentReadback:
-    def __init__(self, publication: ResultPublication) -> None:
+    def __init__(
+        self,
+        publication: ResultPublication,
+        workspace: WorkspaceRetention | None,
+        clock: Callable[[], float],
+    ) -> None:
         self._publication = publication
+        self._workspace = workspace
+        self._clock = clock
         self._cursor_key = secrets.token_bytes(32)
 
     def observe(self, record: AssignmentRecord, attempt: Attempt) -> AssignmentObservation:
@@ -46,12 +57,7 @@ class AssignmentReadback:
     ) -> AssignmentResult:
         observation, packet = self._read(record, attempt)
         snapshot = attempt.packet_digest
-        result = AssignmentResult(
-            assignment_id=record.assignment_id,
-            view=view,
-            source=observation.source,
-            packet=observation.packet,
-        )
+        result = AssignmentResult.from_observation(observation, view)
 
         if view == "summary" or packet is None or snapshot is None:
             if cursor is not None:
@@ -95,15 +101,26 @@ class AssignmentReadback:
         self, record: AssignmentRecord, attempt: Attempt
     ) -> tuple[AssignmentObservation, PublishedPacket | None]:
         inputs = AttemptInput(record.assignment_id, record.submission, attempt.repository)
-        now = time.time()
+        now = self._clock()
         state = _state(attempt, now)
         source_status, source = self._source(inputs, attempt, state)
         packet_status, packet = self._packet(inputs, attempt, state)
-        source_recovery, source_until = _recovery(attempt.source_local, attempt.stopped_at, 3, now)
+        source_recovery = local_recovery(attempt, "source", self._workspace, now)
+        packet_recovery = local_recovery(attempt, "packet", self._workspace, now)
+        source_location = source.location if source is not None else None
+        packet_location = packet.artifact_location if packet is not None else None
 
-        packet_recovery, packet_until = _recovery(attempt.packet_local, attempt.stopped_at, 7, now)
+        if source_location is None and attempt.source_published:
+            source_location = self._publication.source_location(inputs)
 
-        no_stop = attempt.stopped_at is None
+        if packet_location is None and (
+            attempt.packet_published or attempt.published_packet_expired
+        ):
+            packet_location = self._publication.packet_location(inputs)
+
+        stopped = attempt.confirmed_stop
+        no_stop = stopped is None
+        packet_overdue = stopped is not None and now >= stopped + PACKET_RETENTION
         observation = AssignmentObservation(
             assignment_id=record.assignment_id,
             source_id=record.submission.source_id,
@@ -112,20 +129,20 @@ class AssignmentReadback:
             stop_confirmed=not no_stop,
             source=SourceAvailability(
                 status=source_status,
-                local_recovery=source_recovery,
-                retained_until=source_until,
+                local_recovery=source_recovery.status,
+                retained_until=source_recovery.retained_until,
                 message=_message(source_status, source_recovery, no_stop),
-                location=source.location if source is not None else None,
-                result_ref=inputs.result_ref if source is not None else None,
-                head_commit=source.head_commit if source is not None else None,
+                location=source_location,
+                result_ref=inputs.result_ref if source_location is not None else None,
+                head_commit=attempt.source_head,
             ),
             packet=PacketAvailability(
                 status=packet_status,
-                local_recovery=packet_recovery,
-                retained_until=packet_until,
-                message=_message(packet_status, packet_recovery, no_stop),
-                artifact_location=packet.artifact_location if packet is not None else None,
-                file_count=len(packet.files) if packet is not None else None,
+                local_recovery=packet_recovery.status,
+                retained_until=packet_recovery.retained_until,
+                message=_message(packet_status, packet_recovery, no_stop, overdue=packet_overdue),
+                artifact_location=packet_location,
+                file_count=len(packet.files) if packet is not None else attempt.packet_file_count,
             ),
         )
 
@@ -161,11 +178,14 @@ class AssignmentReadback:
         except DispatchUnavailable:
             return "unknown", None
 
-        return ("missing", None) if packet is None else ("available", packet)
+        if packet is None:
+            return ("expired" if attempt.published_packet_expired else "missing"), None
+
+        return "available", packet
 
     def _position(self, identity: str, cursor: str | None) -> tuple[int, int]:
         if cursor is None:
-            return 0, int(time.time()) + CURSOR_LIFETIME
+            return 0, int(self._clock()) + CURSOR_LIFETIME
 
         try:
             offset_text, expiry_text, signature = cursor.split(".")
@@ -173,7 +193,7 @@ class AssignmentReadback:
 
             if (
                 offset <= 0
-                or expiry <= time.time()
+                or expiry <= self._clock()
                 or cursor != f"{offset}.{expiry}.{signature}"
                 or not hmac.compare_digest(self._sign(identity, offset, expiry), signature)
             ):
@@ -211,27 +231,19 @@ def _uncollected(attempt: Attempt, state: TaskState) -> PublicationStatus:
     return "unknown" if state == "unknown" else "not_ready"
 
 
-def _recovery(
-    owned: bool, stopped_at: float | None, days: int, now: float
-) -> tuple[RecoveryStatus, str | None]:
-    if stopped_at is None:
-        return ("retained" if owned else "unknown"), None
-
-    if not owned:
-        return "not_ready", None
-
-    deadline = datetime.fromtimestamp(stopped_at, UTC) + timedelta(days=days)
-    return ("retained" if now < deadline.timestamp() else "expired"), deadline.isoformat()
-
-
-def _message(status: PublicationStatus, recovery: RecoveryStatus, no_stop: bool) -> str | None:
+def _message(
+    status: PublicationStatus, recovery: LocalRecovery, no_stop: bool, *, overdue: bool = False
+) -> str | None:
     if no_stop:
         return "Stop is unconfirmed; cleanup is withheld and retention has not begun."
 
-    if recovery == "expired":
-        return "Local recovery deadline passed; deletion and loss are not established."
+    publication = None
 
     if status in ("missing", "unknown"):
-        return "No matching readable publication was established."
+        publication = "No matching readable publication was established."
+    elif status == "expired":
+        publication = "The recorded published packet expired."
+    elif status == "available" and overdue:
+        publication = "The published packet remains available after its retention deadline."
 
-    return None
+    return " ".join(part for part in (publication, recovery.message) if part) or None
