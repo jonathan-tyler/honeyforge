@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+
+exec env -u CONTAINER_HOST -u CONTAINER_CONNECTION podman --remote=false "$@"

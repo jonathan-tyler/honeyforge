@@ -15,8 +15,9 @@ engine() {
 }
 
 compose() {
+  # The provider appends --podman-args after the engine subcommand, not before it.
   env -u CONTAINER_HOST -u CONTAINER_CONNECTION -u COMPOSE_PROFILES \
-    podman-compose --podman-path "$(command -v podman)" --podman-args=--remote=false \
+    podman-compose --podman-path "$project_dir/podman-local" \
     --env-file /dev/null --file "$project_dir/openproject.compose.yaml" --project-name "$project" \
     "${overlay[@]}" --profile runtime --profile bootstrap "$@"
 }

@@ -4,16 +4,24 @@ set -euo pipefail
 project_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
 scratch=$(mktemp -d)
 bin="$scratch/bin"
+secrets="$scratch/secrets"
 
 cleanup() {
   rm -f -- "$bin"/* "$scratch"/{stub,calls,output,honeyforge-openproject-providercheck.lock}
-  rmdir -- "$bin" "$scratch"
+  rm -f -- "$secrets"/{postgres-password,postgres-admin-password,rails-secret,health-password}
+  rmdir -- "$bin" "$secrets" "$scratch"
 }
 
 trap cleanup EXIT
 mkdir -- "$bin"
+mkdir -m 700 -- "$secrets"
 
-for tool in bash dirname env grep uname; do
+for file in postgres-password postgres-admin-password rails-secret health-password; do
+  : >"$secrets/$file"
+  chmod 444 -- "$secrets/$file"
+done
+
+for tool in bash dirname env grep stat uname; do
   ln -s -- "$(type -P "$tool")" "$bin/$tool"
 done
 
@@ -27,6 +35,12 @@ record() {
 
 case ${0##*/} in
   podman)
+    if [[ $1 == ps && ${2:-} == --remote=false ]]; then
+      record 'compose inventory rejected misplaced --remote'
+      printf 'Error: unknown flag: --remote\n' >&2
+      exit 125
+    fi
+
     [[ $1 == --remote=false && ! -v CONTAINER_HOST && ! -v CONTAINER_CONNECTION ]] || exit 90
 
     case $2 in
@@ -40,28 +54,75 @@ case ${0##*/} in
         esac
         ;;
       ps)
+        if [[ ${3:-} == --filter ]]; then
+          [[ $# == 7 && $4 == label=io.podman.compose.project=providercheck &&
+             $5 == -a && $6 == --format && $7 == json && ! -v COMPOSE_PROFILES ]] || exit 90
+          record 'compose inventory'
+
+          if [[ $SCENARIO == inventory-failed ]]; then
+            printf 'Could not read local Podman inventory.\n' >&2
+            exit 125
+          fi
+
+          printf '[]\n'
+          exit 0
+        fi
+
         record ps
-        [[ $SCENARIO == occupied && $* == *'label=com.docker.compose.project=providercheck' ]] || exit 90
-        printf 'existing-project-container\n'
+        [[ $# == 6 && $3 == --all && $4 == --quiet && $5 == --filter &&
+           $6 == label=com.docker.compose.project=providercheck ]] || exit 90
+
+        if [[ $SCENARIO == occupied ]]; then
+          printf 'existing-project-container\n'
+        fi
+        ;;
+      network)
+        [[ ${*:3} == 'ls --format {{.Name}}' ]] || exit 90
+        record 'network ls'
+        ;;
+      volume)
+        [[ $3 == inspect && ${!#} == providercheck-* ]] || exit 90
+        record "volume ${!#}"
+        printf 'providercheck\n'
         ;;
       *) record "unexpected podman $2"; exit 90 ;;
     esac
     ;;
   podman-compose)
-    [[ $1 == --podman-path && $2 == "${PATH}/podman" && $3 == --podman-args=--remote=false &&
+    [[ $1 == --podman-path && -x $2 &&
+       ( $2 == "$PATH/podman" || $2 == "$PLANNING_DIR/podman-local" ) &&
        ! -v CONTAINER_HOST && ! -v CONTAINER_CONNECTION && ! -v COMPOSE_PROFILES ]] || exit 90
 
-    case ${*: -2} in
-      'version --short')
+    podman_path=$2
+    shift 2
+    podman_args=()
+
+    # Model the provider inserting engine arguments after the subcommand.
+    if [[ $1 == --podman-args=* ]]; then
+      podman_args+=("${1#*=}")
+    fi
+
+    case ${!#} in
+      --short)
+        [[ ${*: -2} == 'version --short' ]] || exit 90
         record version
         [[ $SCENARIO != version-failed ]] || exit 27
         printf '1.6.0\n'
         ;;
-      *)
-        record "${!#}"
-        [[ ${!#} == down ]] || exit 90
+      down)
+        record down
         [[ $SCENARIO != down-failed ]] || exit 28
         ;;
+      database-network)
+        [[ ${*: -5} == 'up -d --no-build application-network database-network' ]] || exit 90
+        record 'compose up'
+        "$podman_path" ps "${podman_args[@]}" --filter \
+          label=io.podman.compose.project=providercheck -a --format json || exit "$?"
+
+        # Stop at the inventory boundary without simulating workload startup.
+        exit 29
+        ;;
+      *) exit 90 ;;
     esac
     ;;
   flock) record flock ;;
@@ -82,7 +143,9 @@ run_case() {
   : >"$calls"
   env -i PATH="$bin" HOME="$scratch" XDG_RUNTIME_DIR="$scratch" \
     SCENARIO="$scenario" CALLS="$calls" DURABLE_MEMORY_PROJECT=providercheck \
-    CONTAINER_HOST=unused CONTAINER_CONNECTION=unused COMPOSE_PROFILES=unused \
+    DURABLE_MEMORY_SECRETS="$secrets" PLANNING_DIR="$project_dir" \
+    CONTAINER_HOST=unix:///nonexistent/no-engine.sock CONTAINER_CONNECTION=unreachable \
+    COMPOSE_PROFILES=unused \
     "$bin/bash" "$project_dir/deploy" "$action" >"$output" 2>&1 || exit_code=$?
   observed=$(<"$calls")
 
@@ -97,6 +160,10 @@ run_case() {
   printf '%s: exit %s; calls [%s]\n' "$scenario" "$exit_code" "${expected_calls//$'\n'/, }"
 }
 
+inventory_calls=$'info\nversion\nflock\nps\nnetwork ls\nvolume providercheck-postgres'
+inventory_calls+=$'\nvolume providercheck-assets\ncompose up\ncompose inventory'
+run_case inventory up 29 "$inventory_calls"
+run_case inventory-failed up 125 "$inventory_calls" 'Could not read local Podman inventory.'
 run_case installed down 0 $'info\nversion\nflock\ndown'
 run_case version-failed down 1 $'info\nversion' podman-compose
 run_case down-failed down 28 $'info\nversion\nflock\ndown'
@@ -106,3 +173,5 @@ run_case occupied up 1 $'info\nversion\nflock\nps' 'already has containers'
 
 rm -- "$bin/podman-compose"
 run_case missing down 1 '' podman-compose
+rm -- "$bin/podman"
+run_case missing-engine down 1 '' 'Missing local prerequisite: podman'
