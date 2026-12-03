@@ -22,7 +22,7 @@ compose() {
 }
 
 validate_host() {
-  local tool info provider
+  local tool info
 
   [[ $EUID != 0 && $(uname -sm) == 'Linux x86_64' ]] ||
     die 'Use the ordinary user account on a linux/amd64 Podman host.'
@@ -37,8 +37,7 @@ validate_host() {
 
   info=$(engine info --format '{{.Host.Security.Rootless}} {{.Host.NetworkBackend}}') || return
   [[ $info == 'true netavark' ]] || die 'Expected local rootless Podman with Netavark.'
-  provider=$(compose version --short) || return
-  [[ $provider == 1.5.0 ]] || die 'Use podman-compose 1.5.0.'
+  compose version --short >/dev/null || die 'Could not query the local podman-compose version.'
   export DURABLE_MEMORY_PROJECT="$project" DURABLE_MEMORY_PORT="$port" DURABLE_MEMORY_SECRETS="$secrets"
 }
 

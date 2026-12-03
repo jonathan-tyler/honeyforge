@@ -7,6 +7,16 @@ permissions, network isolation, persistence, or cleanup.
 
 ## Check without an engine
 
+From the socket-free Dev Container on Linux/amd64, check lifecycle preflight
+and guard behavior as an unprivileged user:
+
+```sh
+bash proof/check-lifecycle
+```
+
+The check runs `deploy` with synthetic inputs and fake tools. Its exit and
+call-order assertions do not establish runtime-provider compatibility.
+
 In the socket-free Dev Container, run the probe unit tests with the workspace
 Python. They use disposable loopback sockets; they do not start OpenProject:
 
@@ -34,8 +44,11 @@ stores. A successful parse does not demonstrate runtime-provider compatibility.
 ## Prepare a disposable runtime host
 
 Use the [deployment prerequisites and pinned provider images](../operations.md#prerequisites).
-The runner requires `podman-compose` 1.5.0 and rejects other versions, including
-1.6.0. Do not bypass that guard on the strength of an offline render.
+Use the runtime host's installed `podman-compose`. Record the checkout's full
+Git revision, the executable path (`command -v podman-compose`), and the
+reported version (`podman-compose version --short`) with the run. The runtime
+cases validate only that revision on that host with that provider, not other
+provider versions or environments. An offline check does not replace the run.
 
 Also provide `openssl`, `jq`, `ip`, `ss`, and a free UI port. For ingress, egress
 and replacement (including `all`), supply a host non-loopback IPv4 address that

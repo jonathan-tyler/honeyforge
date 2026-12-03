@@ -11,7 +11,12 @@ checks or to exercise runtime behavior without touching deployment data.
 ## Prerequisites
 
 Use a dedicated `linux/amd64` host or VM with local rootless Podman, Netavark,
-the `rootlessport` bridge forwarder, and `podman-compose` 1.5.0. Use the same
+the `rootlessport` bridge forwarder, and an installed `podman-compose` on the
+runtime user's `PATH`. The lifecycle calls this executable directly without a
+fallback. Record the path (`command -v podman-compose`) and reported version
+(`podman-compose version --short`). A successful version query is only a
+preflight; use the [disposable runtime cases](proof/verification.md#prepare-a-disposable-runtime-host)
+to validate the exact revision with that host and provider. Use the same
 unprivileged account and its `XDG_RUNTIME_DIR` throughout. The host needs Bash,
 `flock`, `nsenter`, `timeout`, `curl`, `ip`, and `nft`. The kernel must permit rootless
 user and network namespaces and support inet nftables and conntrack. No
