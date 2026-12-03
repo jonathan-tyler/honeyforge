@@ -1,14 +1,10 @@
 import os
-import signal
 import stat
-import subprocess
-import time
-from collections.abc import Callable
 from pathlib import Path
 from uuid import uuid4
 
 from .._core.attempt_records import ExecutionUnavailable, WorkspaceReceipt
-from .._core.execute import CollectedPacket, TaskStop
+from .._core.execute import CollectedPacket, WorkerWorkspace
 from .._core.execution_contracts import ExecutionTarget
 from .git_results import ForgejoGit, git
 from .result_archive import collect_archive
@@ -16,9 +12,8 @@ from .workspace_retention import directory, file_identity, mark_owned
 
 
 class GitTaskWorkspace:
-    def __init__(self, root: Path, command: tuple[str, ...], remote: ForgejoGit) -> None:
+    def __init__(self, root: Path, remote: ForgejoGit) -> None:
         self._root = root
-        self._command = command
         self._remote = remote
 
     def _directory(self, attempt: ExecutionTarget) -> Path:
@@ -41,7 +36,9 @@ class GitTaskWorkspace:
             (run / "worker").mkdir(mode=0o700)
             (run / "worker" / "packet").mkdir(mode=0o700)
             (run / "worker" / "home").mkdir(mode=0o700)
-            (run / "worker" / "instructions").write_bytes(instructions.encode("utf-8"))
+            staged = run / "worker" / "instructions"
+            staged.write_bytes(instructions.encode("utf-8"))
+            staged.chmod(0o400)
             (run / "source.git").mkdir(mode=0o700)
             (run / "worker" / "checkout").mkdir(mode=0o700)
         except OSError:
@@ -70,7 +67,7 @@ class GitTaskWorkspace:
             # A filesystem without ownership attributes can dispatch but cannot expire local data.
             return None
 
-    def checkout(self, attempt: ExecutionTarget) -> None:
+    def checkout(self, attempt: ExecutionTarget) -> WorkerWorkspace:
         run = self._directory(attempt)
         pinned = attempt.source_commit
         bare = run / "source.git"
@@ -99,51 +96,12 @@ class GitTaskWorkspace:
         if git("rev-parse", "--verify", "HEAD", directory=checkout) != pinned:
             raise ExecutionUnavailable("Task checkout does not match the pinned commit")
 
-    def invoke(
-        self, attempt: ExecutionTarget, timeout: int, on_started: Callable[[], None]
-    ) -> TaskStop:
-        worker = self._directory(attempt) / "worker"
-
-        try:
-            process = subprocess.Popen(
-                [
-                    *self._command,
-                    "--checkout",
-                    str(worker / "checkout"),
-                    "--instructions",
-                    str(worker / "instructions"),
-                    "--packet",
-                    str(worker / "packet"),
-                ],
-                cwd=worker / "checkout",
-                env={
-                    "PATH": "/usr/bin:/bin",
-                    "LANG": "C.UTF-8",
-                    "HOME": str(worker / "home"),
-                },
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                start_new_session=True,
-            )
-        except OSError:
-            return TaskStop(succeeded=False, confirmed=False)
-
-        deadline = time.monotonic() + timeout
-
-        try:
-            on_started()
-            result = process.wait(timeout=max(0, deadline - time.monotonic()))
-        except (subprocess.TimeoutExpired, KeyboardInterrupt, ExecutionUnavailable):
-            try:
-                os.killpg(process.pid, signal.SIGTERM)
-            except ProcessLookupError:
-                pass
-
-            # Even a terminated launcher cannot establish that its task stopped.
-            return TaskStop(succeeded=False, confirmed=False)
-
-        return TaskStop(succeeded=result == 0, confirmed=result in (0, 10))
+        return WorkerWorkspace(
+            checkout=str(checkout),
+            instructions=str(checkout.parent / "instructions"),
+            packet=str(checkout.parent / "packet"),
+            home=str(checkout.parent / "home"),
+        )
 
     def source_head(self, attempt: ExecutionTarget) -> str | None:
         directory = self._directory(attempt)

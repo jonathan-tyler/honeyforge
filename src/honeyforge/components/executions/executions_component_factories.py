@@ -3,13 +3,14 @@ from pathlib import Path
 
 import httpx
 
-from ._core.execute import AssignmentExecution, ExecutionPolicy
+from ._core.execute import AssignmentSupervisor, ExecutionPolicy
 from ._core.executions_component_application import ExecutionsComponentApplication
 from ._core.result_readback import ResultReadback
 from ._core.retention import AssignmentRetention
 from ._infrastructure.clock import wall_time
 from ._infrastructure.forgejo_results import ForgejoResults
 from ._infrastructure.git_results import ForgejoGit
+from ._infrastructure.host_vm_worker import HostVmWorker
 from ._infrastructure.sqlite_attempt_records import SqliteAttemptRecords
 from ._infrastructure.task_workspace import GitTaskWorkspace
 from ._infrastructure.workspace_retention import FileWorkspaceRetention
@@ -67,10 +68,11 @@ def create_forgejo_executions_component(
     retention = None
 
     if worker is not None and git is not None:
-        execution = AssignmentExecution(
+        execution = AssignmentSupervisor(
             records,
             ExecutionPolicy(dispatch_repository, worker.authorized_actors, dispatch_label),
-            GitTaskWorkspace(worker.storage, worker.command, git),
+            GitTaskWorkspace(worker.storage, git),
+            HostVmWorker(worker.command),
             publication,
             wall_time,
         )

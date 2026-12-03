@@ -84,6 +84,7 @@ async def test_exact_deadlines_preserve_claim_and_published_source(
         head = git(env.remote, "rev-parse", ref)
         packet_path = next(iter(env.substitute.packets))
         original_packet = env.substitute.packets[packet_path]
+        original_inputs = dict(env.substitute.inputs)
         unrelated = run / "keep.txt"
         unrelated.write_bytes(b"unrelated local data")
         other_package = packet_path.removesuffix("result.zip") + "other.zip"
@@ -146,6 +147,7 @@ async def test_exact_deadlines_preserve_claim_and_published_source(
         assert [
             (method, target) for method, target in env.substitute.requests if method == "DELETE"
         ] == [("DELETE", packet_path)]
+        assert original_inputs and env.substitute.inputs == original_inputs
         assert env.deliver() == "already_claimed"
         assert len(env.invocations) == 1
 

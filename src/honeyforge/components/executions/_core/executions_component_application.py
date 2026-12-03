@@ -1,7 +1,7 @@
 from collections.abc import Callable
 
 from .attempt_records import AttemptRecords, ExecutionUnavailable
-from .execute import AssignmentExecution
+from .execute import AssignmentSupervisor
 from .execution_contracts import (
     AssignmentEvent,
     EventOutcome,
@@ -20,7 +20,7 @@ class ExecutionsComponentApplication:
         self,
         records: AttemptRecords,
         readback: ResultReadback,
-        execution: AssignmentExecution | None,
+        execution: AssignmentSupervisor | None,
         retention: AssignmentRetention | None,
     ) -> None:
         self._records = records

@@ -73,12 +73,37 @@ class SqliteAssignmentRecords:
                     ),
                 )
 
-    def bind_issue(self, assignment_id: str, issue_number: int) -> None:
+    def bind_issue(self, assignment_id: str, issue_number: int, frozen_input: bytes) -> None:
         with self._connection() as connection:
-            connection.execute(
-                "UPDATE assignments SET issue_number = ? WHERE assignment_id = ?",
+            bound = connection.execute(
+                "UPDATE assignments SET issue_number = ? "
+                "WHERE assignment_id = ? AND issue_number IS NULL",
                 (issue_number, assignment_id),
             )
+
+            if bound.rowcount != 1:
+                raise AssignmentUnavailable("Issue binding is absent or already set")
+
+            connection.execute(
+                "CREATE TABLE IF NOT EXISTS assignment_inputs ("
+                "assignment_id TEXT PRIMARY KEY, content BLOB NOT NULL, "
+                "confirmed INTEGER NOT NULL DEFAULT 0)"
+            )
+            connection.execute(
+                "INSERT INTO assignment_inputs (assignment_id, content) VALUES (?, ?)",
+                (assignment_id, frozen_input),
+            )
+
+    def confirm_input(self, assignment_id: str) -> None:
+        with self._connection() as connection:
+            confirmed = connection.execute(
+                "UPDATE assignment_inputs SET confirmed = 1 "
+                "WHERE assignment_id = ? AND confirmed = 0",
+                (assignment_id,),
+            )
+
+            if confirmed.rowcount != 1:
+                raise AssignmentUnavailable("Frozen input binding is absent or already confirmed")
 
     def confirm_dispatch(self, assignment_id: str) -> None:
         with self._connection() as connection:
@@ -108,11 +133,25 @@ class SqliteAssignmentRecords:
 
     def _lookup(self, predicate: str, keys: tuple[str | int, ...]) -> AssignmentRecord | None:
         with self._connection(readonly=True) as connection:
+            # Inspection of an existing database must not create the input table.
+            inputs = connection.execute(
+                "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'assignment_inputs'"
+            ).fetchone()
+            input_columns = "i.content, i.confirmed" if inputs else "NULL, NULL"
+            input_join = (
+                "LEFT JOIN assignment_inputs AS i ON a.assignment_id = i.assignment_id "
+                if inputs
+                else ""
+            )
+
             rows = connection.execute(
                 "SELECT a.assignment_id, a.submission_json, a.issue_number, "
-                "a.dispatch_confirmed, b.source_repository, b.dispatch_namespace "
+                "a.dispatch_confirmed, b.source_repository, b.dispatch_namespace, "
+                f"{input_columns} "
                 "FROM assignments AS a LEFT JOIN assignment_bindings AS b "
-                f"ON a.assignment_id = b.assignment_id WHERE {predicate} LIMIT 2",
+                "ON a.assignment_id = b.assignment_id "
+                f"{input_join}"
+                f"WHERE {predicate} LIMIT 2",
                 keys,
             ).fetchall()
 
@@ -123,9 +162,12 @@ class SqliteAssignmentRecords:
             raise AssignmentUnavailable("Assignment issue binding is ambiguous")
 
         # The fixed local schema supplies these SQLite column types.
-        assignment_id, submission_json, issue_number, confirmed, source, namespace = cast(
-            tuple[str, str, int | None, int, str | None, str | None], rows[0]
+        row = cast(
+            tuple[str, str, int | None, int, str | None, str | None, bytes | None, int | None],
+            rows[0],
         )
+
+        assignment_id, submission_json, issue, confirmed, source, namespace, content, seen = row
 
         try:
             submission = AssignmentSubmission.model_validate_json(submission_json)
@@ -133,5 +175,12 @@ class SqliteAssignmentRecords:
             raise AssignmentUnavailable("Assignment storage unreadable") from None
 
         return AssignmentRecord(
-            assignment_id, submission, issue_number, bool(confirmed), source, namespace
+            assignment_id,
+            submission,
+            issue,
+            bool(confirmed),
+            source,
+            namespace,
+            content,
+            seen == 1,
         )

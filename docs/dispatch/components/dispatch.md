@@ -4,8 +4,8 @@ Dispatch has two components in the root wheel:
 
 - [Assignments](../../../src/honeyforge/components/assignments/__init__.py)
   owns the permitted source catalog, fixed work, submission, and the assignment
-  view exposed by MCP. It supplies the original instructions and the issue's
-  binding to a pinned source; edits to the issue body cannot change either.
+  view exposed by MCP. It supplies the confirmed frozen input and the issue's
+  private binding to a pinned source; edits to the issue body cannot change either.
 - [Executions](../../../src/honeyforge/components/executions/__init__.py)
   owns event authorization, the durable attempt claim, workspace preparation,
   and independent source and packet handling. It supplies read-only execution
@@ -26,7 +26,8 @@ and transport retries. The private
 [submission adapter](../../../src/honeyforge/components/assignments/_infrastructure/forgejo_assignment_gateway.py)
 uses that client for commit and issue operations against the configured Forgejo
 instance, without following redirects. It makes no retry after an uncertain
-write: a lost response does not establish that Forgejo made no change.
+write: a lost response does not establish that Forgejo made no change. The
+adapter also writes and compares byte-bounded input packages at the same origin.
 
 ## SQLite records
 
@@ -44,11 +45,12 @@ required for this layout.
 
 ## Execution and readback
 
-The task workspace prepares the pinned checkout and invokes the fixed trusted
-launcher without the publication credentials in its environment. After confirmed
-stop, it checks the result commit's ancestry in a separate private Git repository
-and collects bounded output without following symlinks. Publication of the source
-ref and Forgejo Generic Package is independent. MCP confirms the exact published
+The supervisor stages the workspace and pinned checkout. Its Host/VM adapter
+starts, observes, and requests stop of the fixed trusted launcher without
+passing publication credentials. Only a confirmed stop permits the supervisor
+to check result ancestry in a separate private Git repository and collect
+bounded packets without following symlinks. Publication of the source ref and
+Forgejo Generic Package is independent. MCP confirms the exact published
 head and packet digest before reporting availability; known receipts can remain
 visible when availability changes. Reads never write or repair publication state.
 

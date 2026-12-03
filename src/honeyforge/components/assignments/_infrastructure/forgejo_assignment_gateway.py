@@ -42,16 +42,21 @@ class ForgejoAssignmentGateway:
             "Accept": "application/json",
         }
         self._issues = f"repos/{dispatch_repository}/issues"
+        self._input_packages = f"/api/packages/{dispatch_repository.split('/')[0]}/generic"
         self._dispatch_label = dispatch_label
 
     def _request(self, method: str, path: str, body: object | None = None) -> tuple[int, bytes]:
+        content = None if body is None else json.dumps(body).encode()
+        return self._exchange(method, f"/api/v1/{path}", content)
+
+    def _exchange(self, method: str, path: str, content: bytes | None) -> tuple[int, bytes]:
         try:
             # No redirects, transport retries or response-driven write retries.
             with self._client.stream(
                 method,
-                f"{self._base_url}/api/v1/{path}",
+                f"{self._base_url}{path}",
                 headers=self._headers,
-                content=None if body is None else json.dumps(body).encode(),
+                content=content,
                 extensions={},
                 follow_redirects=False,
                 timeout=10,
@@ -100,6 +105,21 @@ class ForgejoAssignmentGateway:
             return ForgejoCreatedIssue.model_validate_json(body).number
         except ValidationError:
             raise AssignmentUnavailable("Issue creation response unreadable") from None
+
+    def _input_path(self, assignment_id: str) -> str:
+        return f"{self._input_packages}/dispatch-input/{assignment_id}/input.json"
+
+    def publish_input(self, assignment_id: str, content: bytes) -> bool:
+        status, _ = self._exchange("PUT", self._input_path(assignment_id), content)
+        return status == 201 and self.input_matches(assignment_id, content)
+
+    def input_matches(self, assignment_id: str, content: bytes) -> bool:
+        status, observed = self._exchange("GET", self._input_path(assignment_id), None)
+
+        if status not in (200, 404):
+            raise AssignmentUnavailable("Frozen input observation unconfirmed")
+
+        return status == 200 and observed == content
 
     def request_dispatch(self, issue_number: int) -> bool:
         status, body = self._request(

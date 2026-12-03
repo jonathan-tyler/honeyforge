@@ -31,6 +31,20 @@ class TaskStop:
 
 
 @dataclass(frozen=True)
+class WorkerWorkspace:
+    checkout: str
+    instructions: str
+    packet: str
+    home: str
+
+
+class WorkerProcess(Protocol):
+    def run(
+        self, workspace: WorkerWorkspace, timeout: int, on_started: Callable[[], None]
+    ) -> TaskStop: ...
+
+
+@dataclass(frozen=True)
 class PublishedSource:
     location: str
     head_commit: str
@@ -54,11 +68,7 @@ class CollectedPacket:
 class TaskWorkspace(Protocol):
     def prepare(self, attempt: ExecutionTarget, instructions: str) -> WorkspaceReceipt | None: ...
 
-    def checkout(self, attempt: ExecutionTarget) -> None: ...
-
-    def invoke(
-        self, attempt: ExecutionTarget, timeout: int, on_started: Callable[[], None]
-    ) -> TaskStop: ...
+    def checkout(self, attempt: ExecutionTarget) -> WorkerWorkspace: ...
 
     def source_head(self, attempt: ExecutionTarget) -> str | None: ...
 
@@ -88,18 +98,20 @@ class ExecutionPolicy:
     label: int
 
 
-class AssignmentExecution:
+class AssignmentSupervisor:
     def __init__(
         self,
         records: AttemptRecords,
         policy: ExecutionPolicy,
         workspace: TaskWorkspace,
+        worker: WorkerProcess,
         publication: ResultPublication,
         clock: Callable[[], float],
     ) -> None:
         self._records = records
         self._policy = policy
         self._workspace = workspace
+        self._worker = worker
         self._publication = publication
         self._clock = clock
 
@@ -119,6 +131,17 @@ class AssignmentExecution:
             return "ignored"
 
         inputs = work.target
+        previous = self._records.read_attempt(inputs.assignment_id)
+
+        if previous is not None:
+            if not previous.matches_target(inputs):
+                raise ExecutionUnavailable("Assignment claim binding could not be verified")
+
+            return "already_claimed"
+
+        if not work.confirm_input():
+            return "ignored"
+
         attempt = Attempt(
             assignment_id=inputs.assignment_id,
             repository=inputs.repository,
@@ -149,7 +172,7 @@ class AssignmentExecution:
         self._records.save_attempt(attempt)
 
         try:
-            self._workspace.checkout(inputs)
+            workspace = self._workspace.checkout(inputs)
         except ExecutionUnavailable:
             self._records.save_attempt(
                 attempt.model_copy(update=dict(state="failed", collected=True))
@@ -161,7 +184,7 @@ class AssignmentExecution:
             attempt = attempt.model_copy(update=dict(state="running", started_at=self._clock()))
             self._records.save_attempt(attempt)
 
-        stop = self._workspace.invoke(inputs, TASK_TIMEOUT_SECONDS, record_start)
+        stop = self._worker.run(workspace, TASK_TIMEOUT_SECONDS, record_start)
         stopped_at = self._clock() if stop.confirmed else None
         state: TaskState = (
             ("finished" if stop.succeeded else "failed") if stop.confirmed else "unknown"

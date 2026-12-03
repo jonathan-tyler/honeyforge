@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Annotated, Literal
 
@@ -75,6 +76,7 @@ class ExecutionTarget:
 class ExecutionWork:
     target: ExecutionTarget
     instructions: str
+    confirm_input: Callable[[], bool]
 
 
 @dataclass(frozen=True)

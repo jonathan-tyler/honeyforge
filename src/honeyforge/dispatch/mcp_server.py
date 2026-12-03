@@ -47,11 +47,12 @@ def create_mcp_server(component: AssignmentsComponent) -> FastMCP:
     ) -> dict[str, object]:
         """Submit fixed UTF-8 instructions (at most 64 KiB) at a complete immutable
         commit from a permitted source. Preserves original instructions independently
-        of issue edits in durable storage, creates one issue and requests dispatch via
-        its fixed label. submitted confirms issue/request, NOT worker start; partial
-        retains known identity with incomplete/unconfirmed dispatch; unknown means
-        create is uncertain; rejected means no issue-create write was attempted.
-        Never retries create. No idempotency key or deduplication: deliberate later
+        of issue edits in durable storage, creates one issue, and requests dispatch
+        via its fixed label only after confirming the frozen input package. submitted
+        confirms issue/request, NOT worker start; partial retains the known identity
+        with incomplete/unconfirmed publication or dispatch. unknown means create
+        is uncertain; rejected means no issue-create write was attempted. No write
+        retries, idempotency key or deduplication: deliberate later
         submission may duplicate work. Inspect known identity instead of resubmitting.
         No credential, image, command, environment or worker overrides are accepted.
         """

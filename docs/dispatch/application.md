@@ -1,9 +1,10 @@
 # Dispatch operations
 
 Use Dispatch over MCP stdio to submit fixed instructions at an exact source
-commit and inspect task state and outputs. A separate Forgejo Actions entrypoint
-runs authorized work with the configured worker and returns commits and a
-result packet independently.
+commit and inspect task state and outputs. A separate installed supervisor
+handles authorized Forgejo Actions deliveries and runs the configured Host/VM
+worker without a container engine. It returns commits and a result packet
+independently.
 
 ## Run over stdio
 
@@ -34,6 +35,7 @@ token private; never commit it. Its shape is:
   "dispatch_repository": "operator/dispatch",
   "dispatch_label": 7,
   "worker_description": "Fixed trusted worker, dispatch request only",
+  "host_vm": "dispatch-vm",
   "sources": [
     {
       "source_id": "personal-copy",
@@ -53,13 +55,23 @@ in Forgejo before use. Use an HTTPS Forgejo URL (loopback HTTP is allowed for
 controlled tests). Grant the token read access to permitted source commits and
 permission to read, create, and label issues in the dispatch repository. The
 label requests dispatch. Callers select a configured source ID, not a URL or worker.
-The issue body includes the submitted instructions, so only submit text
-appropriate for readers of that repository.
+Use the same `host_vm` identifier for intake and the supervisor. The default is
+`host-vm`. Change the identifier when rebinding to a different execution
+destination; a queued assignment will not run against a different identifier.
+
+Intake stores the accepted source, instructions, Host/VM identifier, and
+authorized result ref privately. It publishes the exact frozen input document
+to `dispatch-input/<assignment-id>/input.json` in the dispatch owner's Generic
+Package Registry before requesting dispatch. The intake token needs package
+write and read access. Restrict access to the issue repository and the input
+packages: both contain the submitted text. Intake never retries an unconfirmed
+upload. The supervisor only runs work when the submitted package was confirmed
+and is still readable and byte-identical to the private binding.
 
 If startup reports a settings or storage failure, check the settings file path,
 JSON values, and access to the database and its parent directory.
 
-## Enable the Actions entrypoint
+## Enable the Host/VM supervisor
 
 Use the repository's `dispatch-assignment.yml` workflow on the trusted dispatch
 repository's default branch. Use a dedicated, restricted Forgejo Runner labeled
@@ -70,7 +82,7 @@ route other repositories' jobs or user-modifiable workflows to this Runner. The
 workflow does not check out caller code or interpolate issue text into a command.
 
 Set `HONEYFORGE_DISPATCH_CONFIG` outside the workflow. Use the same private,
-persistent SQLite database for MCP and the Actions entrypoint. Keep one database
+persistent SQLite database for MCP and the installed supervisor. Keep one database
 per dispatch repository/origin. Extend the Runner's operator settings with:
 
 ```json
@@ -87,12 +99,13 @@ per dispatch repository/origin. Extend the Runner's operator settings with:
 `git_username` is needed for source readback; MCP does not need an `execution`
 block. Allow only Forgejo actor IDs authorized to apply the dispatch label,
 including the intake token's actor if intake requests dispatch. Use only
-permitted personal source copies. In addition to intake permissions, the Actions
-token needs read and branch-creation access to these copies and package write
-access under the dispatch repository owner. MCP readback needs source and
-package read access. Keep all operator settings and credentials outside the
-worker. An issue with no durable binding from intake (including a legacy entry
-without a repository binding) is inspectable but cannot start work.
+permitted personal source copies. The supervisor token needs read and
+branch-creation access to these copies, input package read access, and result
+package write access under the dispatch repository owner. MCP readback needs
+source and package read access. Keep operator settings and credentials outside
+the worker. Existing issues without a confirmed frozen input remain inspectable
+but cannot start work. Finish any such queued work before upgrading; relabeling
+does not backfill a frozen input.
 
 Create `storage` as a private persistent directory owned by the entrypoint user.
 The command is a trusted launcher, **not** a command from the issue or source.
@@ -100,9 +113,11 @@ Dispatch appends `--checkout`, `--instructions`, and `--packet` with absolute
 paths and invokes it from the private checkout. The launcher must enforce the
 worker's isolation: expose only the checkout, read-only instructions, and its
 writable packet/home; do not expose the spool, database, operator settings, job
-credentials, service socket, or agent forwarding. Do not use a direct,
-same-user process to run untrusted work. The launcher itself is not supplied by
-Dispatch.
+credentials, other attempts, service socket, or agent forwarding. Configure a
+launcher installed outside any worker-writable path. Do not use a bare
+same-user process to run untrusted work: a clean environment and private file
+modes do not establish isolation. Dispatch supplies the supervisor and process
+adapter, not the operator's isolation launcher.
 
 Have the worker put UTF-8 `report.md` and supporting regular files in the packet
 directory and commit source changes to its checked-out `HEAD`. The launcher
@@ -120,9 +135,9 @@ Discover the schemas and descriptions using MCP tool listing:
   cursor is rejected.
 - `submit_assignment` takes a source ID, full commit ID, and fixed instructions.
   `submitted` confirms issue creation and the dispatch request, not worker start.
-  `partial` means the issue is known but dispatch is unconfirmed; `unknown`
-  means issue creation is uncertain; `rejected` means no issue creation was
-  attempted.
+  `partial` means the issue is known but input publication or dispatch is
+  unconfirmed; `unknown` means issue creation is uncertain; `rejected` means no
+  issue creation was attempted.
 - `get_assignment` reports task state, stop confirmation, and independent source
   and packet availability. `finished` describes task execution, not output
   arrival. `not_found` means the ID is absent from local storage;

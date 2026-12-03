@@ -29,8 +29,11 @@ class ForgejoSubstitute:
     read_status: int = 200
     source_status: int = 200
     commit_response: str = COMMIT
+    input_read_status: int | None = None
+    lose_input_ack: bool = False
     requests: list[tuple[str, str]] = field(default_factory=list[tuple[str, str]])
     issues: dict[int, dict[str, object]] = field(default_factory=dict[int, dict[str, object]])
+    inputs: dict[str, bytes] = field(default_factory=dict[str, bytes])
     creates: int = 0
     dispatches: int = 0
 
@@ -58,6 +61,22 @@ class ForgejoSubstitute:
         path = request.url.path
         self.requests.append((request.method, path))
         assert request.headers["Authorization"] == "token substitute-private-token"
+
+        if path.startswith("/api/packages/operator/generic/dispatch-input/"):
+            if request.method == "PUT":
+                assert path not in self.inputs
+                self.inputs[path] = request.content
+                return httpx.Response(503 if self.lose_input_ack else 201)
+
+            assert request.method == "GET"
+
+            if self.input_read_status is not None:
+                return httpx.Response(self.input_read_status)
+
+            if path not in self.inputs:
+                return httpx.Response(404)
+
+            return httpx.Response(200, content=self.inputs[path])
 
         if request.method == "GET" and "/git/commits/" in path:
             return httpx.Response(self.source_status, json={"sha": self.commit_response})

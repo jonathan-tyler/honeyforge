@@ -15,8 +15,10 @@ The MCP tests use FastMCP with substituted Forgejo endpoints and disposable
 SQLite. The Actions tests run the installed command against a loopback Forgejo
 substitute, disposable Git repositories, and a deterministic task. Retention
 checks advance a controlled clock and observe the actual spool, refs, package
-requests, and claim behavior. These checks do not establish live Forgejo or
-Runner compatibility, worker isolation, or production launcher stop guarantees.
+requests, and claim behavior. The synthetic isolation case uses Linux Landlock
+ABI 6 or later to check real access through an isolated test launcher. These
+checks do not establish live Forgejo or Runner compatibility or validate a
+production launcher.
 
 ## Verify the regular install
 

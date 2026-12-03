@@ -49,6 +49,7 @@ class ForgejoDispatchSettings(BaseModel):
     dispatch_label: Annotated[int, Field(strict=True, gt=0)]
     worker_description: Annotated[str, Field(min_length=1, max_length=2048)]
     sources: tuple[ForgejoSourceSettings, ...]
+    host_vm: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,128}$")] = "host-vm"
     git_username: Annotated[str, Field(pattern=r"^[A-Za-z0-9_.-]+$")] | None = None
     execution: ForgejoExecutionSettings | None = None
 

@@ -61,6 +61,7 @@ def create_components(
         dispatch_repository=settings.dispatch_repository,
         dispatch_label=settings.dispatch_label,
         worker_description=settings.worker_description,
+        host_vm=settings.host_vm,
         sources=tuple(
             AssignmentSource(source.source_id, source.description, source.repository)
             for source in settings.sources

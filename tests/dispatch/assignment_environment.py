@@ -87,12 +87,11 @@ class ActionsForgejoSubstitute(ForgejoSubstitute):
             status = 200 if process.stdout.strip() == "commit" else 404
             return httpx.Response(status, json={"sha": commit})
 
-        if not path.startswith("/api/packages/"):
+        if not path.startswith("/api/packages/operator/generic/dispatch-result/"):
             return super().handle(request)
 
         self.requests.append((request.method, path))
         assert request.headers["Authorization"] == "token substitute-private-token"
-        assert path.startswith("/api/packages/operator/generic/dispatch-result/")
 
         if request.method == "PUT":
             if self.reject_packet:
@@ -321,18 +320,20 @@ def assignment_environment(directory: Path, mode: str = "good") -> Generator[Ass
     with serve_forgejo(substitute) as origin:
         config = write_settings(directory)
         settings: dict[str, object] = json.loads(config.read_text())
+        task = Path(__file__).with_name("assignment_task.py")
+        command = (
+            [sys.executable, str(task.with_name("task_isolation.py")), str(task)]
+            if mode == "isolated"
+            else [sys.executable, str(task), mode]
+        )
+
         settings.update(
             base_url=origin,
             git_username="operator",
             execution={
                 "authorized_actors": [23],
                 "storage": str(storage),
-                "command": [
-                    sys.executable,
-                    str(Path(__file__).with_name("assignment_task.py")),
-                    mode,
-                    str(directory / "invocations.jsonl"),
-                ],
+                "command": [*command, str(directory / "invocations.jsonl")],
             },
         )
         config.write_text(json.dumps(settings))

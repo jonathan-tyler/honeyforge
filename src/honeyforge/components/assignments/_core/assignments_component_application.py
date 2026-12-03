@@ -1,3 +1,4 @@
+import json
 from uuid import uuid4
 
 from ...executions import (
@@ -29,12 +30,14 @@ class AssignmentsComponentApplication:
         records: AssignmentRecords,
         forgejo: ForgejoSubmission,
         dispatch_namespace: str,
+        host_vm: str,
         executions: ExecutionsComponent,
     ) -> None:
         self._catalog = catalog
         self._records = records
         self._forgejo = forgejo
         self._dispatch_namespace = dispatch_namespace
+        self._host_vm = host_vm
         self._executions = executions
 
     def get_dispatch_options(self, cursor: str | None = None) -> DispatchOptions:
@@ -81,7 +84,29 @@ class AssignmentsComponentApplication:
             )
 
         try:
-            self._records.bind_issue(record.assignment_id, issue_number)
+            target = ExecutionTarget(
+                record.assignment_id,
+                issue_number,
+                source.repository,
+                submission.source_id,
+                submission.source_commit,
+            )
+
+            frozen_input = self._freeze(target, submission.instructions)
+            self._records.bind_issue(record.assignment_id, issue_number, frozen_input)
+
+            if not self._forgejo.publish_input(record.assignment_id, frozen_input):
+                raise AssignmentUnavailable("Frozen input was not confirmed")
+
+            self._records.confirm_input(record.assignment_id)
+        except AssignmentUnavailable:
+            return SubmissionOutcome(
+                outcome="partial",
+                assignment_id=record.assignment_id,
+                message="Issue known; frozen input unconfirmed. Dispatch was not requested.",
+            )
+
+        try:
             confirmed = self._forgejo.request_dispatch(issue_number)
 
             if confirmed:
@@ -99,6 +124,26 @@ class AssignmentsComponentApplication:
             assignment_id=record.assignment_id,
             message="Issue known; dispatch unconfirmed. No retry was made.",
         )
+
+    def _freeze(self, target: ExecutionTarget, instructions: str) -> bytes:
+        return json.dumps(
+            {
+                "format": 1,
+                "assignment_id": target.assignment_id,
+                "dispatch_namespace": self._dispatch_namespace,
+                "issue_number": target.issue_number,
+                "source_repository": target.repository,
+                "source_id": target.source_id,
+                "source_commit": target.source_commit,
+                "instructions": instructions,
+                "host_vm": self._host_vm,
+                "result_repository": target.repository,
+                "result_ref": target.result_ref,
+            },
+            ensure_ascii=False,
+            separators=(",", ":"),
+            sort_keys=True,
+        ).encode("utf-8")
 
     def _waiting(self, record: AssignmentRecord) -> AssignmentObservation:
         requested = False
@@ -146,7 +191,18 @@ class AssignmentsComponentApplication:
         if not self._forgejo.dispatch_requested(issue_number):
             return None
 
-        return ExecutionWork(target, record.submission.instructions)
+        instructions = record.submission.instructions
+
+        def confirm_input() -> bool:
+            frozen_input = record.frozen_input
+            return (
+                record.input_confirmed
+                and frozen_input is not None
+                and frozen_input == self._freeze(target, instructions)
+                and self._forgejo.input_matches(record.assignment_id, frozen_input)
+            )
+
+        return ExecutionWork(target, instructions, confirm_input)
 
     def claimed_target(self, assignment_id: str, issue_number: int) -> ExecutionTarget | None:
         record = self._records.for_claim(assignment_id, issue_number, self._dispatch_namespace)

@@ -20,6 +20,19 @@ def git(checkout: Path, *args: str) -> str:
     ).strip()
 
 
+def probe_access(file: Path) -> dict[str, bool]:
+    results: dict[str, bool] = {}
+
+    for operation, mode in (("read", "rb"), ("write", "rb+")):
+        try:
+            with file.open(mode):
+                results[operation] = True
+        except PermissionError:
+            results[operation] = False
+
+    return results
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("mode")
@@ -27,6 +40,7 @@ def main() -> int:
     parser.add_argument("--checkout", type=Path, required=True)
     parser.add_argument("--instructions", type=Path, required=True)
     parser.add_argument("--packet", type=Path, required=True)
+    parser.add_argument("--probe-root", type=Path)
     inputs = parser.parse_args()
     checkout = cast(Path, inputs.checkout)
     instructions = cast(Path, inputs.instructions)
@@ -44,12 +58,23 @@ def main() -> int:
     assert Path.cwd() == checkout
     marker = checkout / "marker.txt"
     parent = git(checkout, "rev-parse", "HEAD")
-    trail = {
+    trail: dict[str, object] = {
         "parent": parent,
         "checkout": str(checkout),
         "instructions": instructions.read_bytes().decode("utf-8"),
         "original_marker": marker.read_text(),
     }
+
+    if mode == "isolated-child":
+        probe_root = cast(Path, inputs.probe_root)
+        trail["access"] = {
+            "instructions": probe_access(instructions),
+            "settings": probe_access(probe_root / "settings.json"),
+            "database": probe_access(probe_root / "assignments.sqlite3"),
+            "transfer_credential": probe_access(probe_root / "transfer-credential"),
+            "private_git": probe_access(checkout.parent.parent / "source.git" / "HEAD"),
+            "other_attempt": probe_access(probe_root / "private" / "other-attempt" / "marker"),
+        }
 
     if mode == "hang":
 

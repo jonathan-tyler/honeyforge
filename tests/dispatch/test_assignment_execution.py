@@ -3,6 +3,7 @@ import hashlib
 import io
 import json
 import signal
+import subprocess
 import time
 from datetime import datetime
 from pathlib import Path
@@ -51,11 +52,32 @@ async def test_actions_and_mcp_observe_pinned_input_and_separate_publications(
     tmp_path: Path,
 ) -> None:
     with assignment_environment(tmp_path) as environment, httpx.Client() as http:
+        settings: dict[str, object] = json.loads(environment.config.read_text())
+        settings["host_vm"] = "dispatch-host"
+        environment.config.write_text(json.dumps(settings))
+
         async with Client(create_application(environment.config, http)) as client:
             identity = await _submit(client, environment)
 
+        input_path = f"/api/packages/operator/generic/dispatch-input/{identity}/input.json"
+        original_input = environment.substitute.inputs[input_path]
         environment.substitute.issues[1]["body"] = '{"instructions":"edited"}'
         original_default = git(environment.remote, "rev-parse", "main")
+
+        assert json.loads(original_input) == {
+            "format": 1,
+            "assignment_id": identity,
+            "dispatch_namespace": f"{environment.origin}/operator/dispatch",
+            "issue_number": 1,
+            "source_repository": "personal/source-0",
+            "source_id": "source-000",
+            "source_commit": environment.pinned,
+            "instructions": INSTRUCTIONS,
+            "host_vm": "dispatch-host",
+            "result_repository": "personal/source-0",
+            "result_ref": _result_ref(identity, environment),
+        }
+
         outcomes = await asyncio.gather(
             asyncio.to_thread(environment.deliver),
             asyncio.to_thread(environment.deliver),
@@ -68,6 +90,8 @@ async def test_actions_and_mcp_observe_pinned_input_and_separate_publications(
         assert invocation["original_marker"] == FIRST_MARKER
         assert invocation["instructions"] == INSTRUCTIONS
         assert Path(invocation["checkout"]).is_relative_to(tmp_path / "private")
+        assert environment.substitute.inputs == {input_path: original_input}
+        assert not git(Path(invocation["checkout"]), "for-each-ref", "--format=%(refname)")
 
         ref = _result_ref(identity, environment)
         head = git(environment.remote, "rev-parse", ref)
@@ -118,6 +142,109 @@ async def test_actions_and_mcp_observe_pinned_input_and_separate_publications(
             "git-receive-pack" in target
             for _, target in environment.substitute.git_requests[git_requests:]
         )
+        assert len(environment.invocations) == 1
+
+
+@pytest.mark.parametrize("failure", ["missing", "wrong-bytes", "read-unconfirmed", "host-changed"])
+async def test_frozen_input_failure_never_starts_the_installed_supervisor_task(
+    tmp_path: Path, failure: str
+) -> None:
+    with assignment_environment(tmp_path) as environment, httpx.Client() as http:
+        async with Client(create_application(environment.config, http)) as client:
+            identity = await _submit(client, environment)
+
+        substitute = environment.substitute
+        path = next(iter(substitute.inputs))
+
+        if failure == "missing":
+            del substitute.inputs[path]
+        elif failure == "wrong-bytes":
+            # Even a semantically equivalent JSON file is not the accepted input.
+            substitute.inputs[path] += b"\n"
+        elif failure == "read-unconfirmed":
+            substitute.input_read_status = 503
+        else:
+            settings: dict[str, object] = json.loads(environment.config.read_text())
+            settings["host_vm"] = "different-host"
+            environment.config.write_text(json.dumps(settings))
+
+        if failure == "read-unconfirmed":
+            with pytest.raises(subprocess.CalledProcessError) as error:
+                environment.deliver()
+
+            assert "trusted execution is unavailable" in error.value.stderr
+        else:
+            assert environment.deliver() == "ignored"
+
+        assert not environment.invocations
+        assert not (tmp_path / "private" / identity).exists()
+        assert not substitute.git_requests and not substitute.packets
+
+
+async def test_lost_input_upload_ack_is_not_rescued_by_issue_label_or_readback(
+    tmp_path: Path,
+) -> None:
+    with assignment_environment(tmp_path) as environment, httpx.Client() as http:
+        substitute = environment.substitute
+        substitute.lose_input_ack = True
+
+        async with Client(create_application(environment.config, http)) as client:
+            submitted = await client.call_tool(
+                "submit_assignment",
+                {
+                    "source_id": "source-000",
+                    "source_commit": environment.pinned,
+                    "instructions": INSTRUCTIONS,
+                },
+            )
+
+        assert payload(submitted)["outcome"] == "partial"
+        assert substitute.creates == 1 and substitute.dispatches == 0
+        assert len(substitute.inputs) == 1  # The bytes exist, but intake never confirmed them.
+        substitute.issues[1]["labels"] = [{"id": 7}]
+
+        assert environment.deliver() == environment.deliver() == "ignored"
+        assert not environment.invocations
+        assert not substitute.git_requests and not substitute.packets
+
+
+async def test_configured_host_launcher_confines_synthetic_task_by_os_access(
+    tmp_path: Path,
+) -> None:
+    with assignment_environment(tmp_path, "isolated") as environment, httpx.Client() as http:
+        other_attempt = tmp_path / "private" / "other-attempt"
+        other_attempt.mkdir(mode=0o700)
+        (other_attempt / "marker").write_bytes(b"other attempt")
+        (tmp_path / "transfer-credential").write_bytes(b"synthetic credential")
+
+        async with Client(create_application(environment.config, http)) as client:
+            identity = await _submit(client, environment)
+            assert environment.deliver() == "handled"
+            query = {"assignment_id": identity}
+            observed = payload(await client.call_tool("get_assignment", query))
+
+        assert observed["state"] == "finished" and observed["stop_confirmed"] is True
+        assert observed["source"]["status"] == observed["packet"]["status"] == "available"
+        archive_bytes = next(iter(environment.substitute.packets.values()))
+
+        with ZipFile(io.BytesIO(archive_bytes)) as archive:
+            trace = json.loads(archive.read("files/isolation.jsonl"))
+            assert archive.read("files/report.md").decode() == REPORT
+
+        denied = {"read": False, "write": False}
+        assert trace["access"] == {
+            "instructions": {"read": True, "write": False},
+            "settings": denied,
+            "database": denied,
+            "transfer_credential": denied,
+            "private_git": denied,
+            "other_attempt": denied,
+        }
+        assert trace["parent"] == environment.pinned
+        assert trace["instructions"] == INSTRUCTIONS
+        ref = _result_ref(identity, environment)
+        assert git(environment.remote, "rev-parse", ref) == trace["head"]
+        assert environment.deliver() == "already_claimed"
         assert len(environment.invocations) == 1
 
 
@@ -173,7 +300,13 @@ async def test_new_actions_process_cannot_replay_a_claimed_issue(
 
         assert deliveries[0][0] != deliveries[1][0]
         assert [outcome for _, outcome in deliveries] == ["handled", "already_claimed"]
-        assert sum(method == "PUT" for method, _ in environment.substitute.requests) == 1
+        assert (
+            sum(
+                method == "PUT" and "/dispatch-result/" in path
+                for method, path in environment.substitute.requests
+            )
+            == 1
+        )
         (tmp_path / "actions-processes.json").write_text(json.dumps(deliveries))
 
         async with Client(create_application(environment.config, http)) as client:
@@ -236,7 +369,13 @@ async def test_publication_outcomes_are_independent_and_do_not_retry(
             "head"
         )
         assert len(environment.invocations) == 1
-        assert sum(method == "PUT" for method, _ in substitute.requests) == 1
+        assert (
+            sum(
+                method == "PUT" and "/dispatch-result/" in path
+                for method, path in substitute.requests
+            )
+            == 1
+        )
 
 
 async def test_result_pages_respect_utf8_file_limits_and_bind_snapshot(
@@ -344,7 +483,10 @@ async def test_unsafe_packet_is_not_published_or_deleted(tmp_path: Path, mode: s
             assert observed["source"]["status"] == "available"
             assert observed["packet"]["status"] == "missing"
             assert observed["packet"]["local_recovery"] == "retained"
-            assert not any(method == "PUT" for method, _ in environment.substitute.requests)
+            assert not any(
+                method == "PUT" and "/dispatch-result/" in path
+                for method, path in environment.substitute.requests
+            )
             assert (tmp_path / "private" / identity / "worker" / "packet" / "report.md").is_file()
             assert len(environment.invocations) == 1
 

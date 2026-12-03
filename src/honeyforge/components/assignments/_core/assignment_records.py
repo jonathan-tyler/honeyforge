@@ -20,12 +20,16 @@ class AssignmentRecord:
     dispatch_confirmed: bool = False
     source_repository: str | None = None
     dispatch_namespace: str | None = None
+    frozen_input: bytes | None = None
+    input_confirmed: bool = False
 
 
 class AssignmentRecords(Protocol):
     def preserve(self, record: AssignmentRecord) -> None: ...
 
-    def bind_issue(self, assignment_id: str, issue_number: int) -> None: ...
+    def bind_issue(self, assignment_id: str, issue_number: int, frozen_input: bytes) -> None: ...
+
+    def confirm_input(self, assignment_id: str) -> None: ...
 
     def confirm_dispatch(self, assignment_id: str) -> None: ...
 
