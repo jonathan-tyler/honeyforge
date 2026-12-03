@@ -1,0 +1,17 @@
+table inet durable_memory {
+    chain input {
+        type filter hook input priority filter; policy drop;
+        ip saddr 192.0.2.2 ip daddr 192.0.2.6 tcp dport 5432 ct direction original ct state { new, established } accept
+        counter drop
+    }
+
+    chain output {
+        type filter hook output priority filter; policy drop;
+        ip saddr 192.0.2.6 ip daddr 192.0.2.2 tcp sport 5432 ct direction reply ct state established accept
+        counter drop
+    }
+
+    chain forward {
+        type filter hook forward priority filter; policy drop;
+    }
+}

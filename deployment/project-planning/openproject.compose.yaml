@@ -1,0 +1,142 @@
+x-podman:
+  in_pod: false
+
+x-postgres-image: &postgres-image docker.io/library/postgres@sha256:e711be2c7ff64c9eb8883fc87571621be6caa2f943d825a49e5d20ac5b0221d7
+
+x-openproject: &openproject
+  image: docker.io/openproject/openproject@sha256:559e8ff55b2e6708fb7b5e14a8a0dcef54903fa7b5e768e9dc4d7a4ce046e931
+  platform: linux/amd64
+  pull_policy: never
+  restart: "no"
+  network_mode: service:application-network
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  entrypoint: ["/bin/bash", "/opt/durable-memory/openproject.sh"]
+  environment:
+    BIND: "192.0.2.2"
+    OPENPROJECT_HOST__NAME: "127.0.0.1:${DURABLE_MEMORY_PORT:-18080}"
+    OPENPROJECT_HTTPS: "false"
+    OPENPROJECT_HSTS: "false"
+    OPENPROJECT_LOGIN__REQUIRED: "true"
+    OPENPROJECT_SELF__REGISTRATION: "0"
+    OPENPROJECT_EMAIL__DELIVERY__METHOD: ":test"
+    OPENPROJECT_ATTACHMENTS__STORAGE: ":file"
+    OPENPROJECT_ATTACHMENTS__STORAGE__PATH: "/var/openproject/assets/files"
+    OPENPROJECT_COLLABORATIVE__EDITING__HOCUSPOCUS__URL: ""
+    OPENPROJECT_REAL__TIME__TEXT__COLLABORATION__ENABLED: "false"
+    OPENPROJECT_SEED_LOCALE: "en"
+    OPENPROJECT_SEED__ADMIN__USER__PASSWORD__RESET: "false"
+  volumes:
+    - assets:/var/openproject/assets
+    - type: bind
+      source: ./provisioning/openproject.sh
+      target: /opt/durable-memory/openproject.sh
+      read_only: true
+      bind:
+        create_host_path: false
+  secrets:
+    - postgres_password
+    - rails_secret
+    - health_password
+
+x-network-keeper: &network-keeper
+  image: *postgres-image
+  platform: linux/amd64
+  pull_policy: never
+  restart: "no"
+  user: "65534:65534"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  entrypoint: ["/usr/bin/sleep", "infinity"]
+  tmpfs: [/var/lib/postgresql/data]
+
+services:
+  application-network:
+    <<: *network-keeper
+    networks:
+      private:
+        ipv4_address: 192.0.2.2
+    ports:
+      - "127.0.0.1:${DURABLE_MEMORY_PORT:-18080}:8080/tcp"
+  database-network:
+    <<: *network-keeper
+    networks:
+      private:
+        ipv4_address: 192.0.2.6
+  database:
+    image: *postgres-image
+    platform: linux/amd64
+    pull_policy: never
+    restart: "no"
+    profiles: [runtime]
+    network_mode: service:database-network
+    security_opt: [no-new-privileges:true]
+    command: ["postgres", "-c", "listen_addresses=192.0.2.6"]
+    environment:
+      POSTGRES_DB: openproject
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_admin_password
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+    volumes:
+      - database:/var/lib/postgresql/data
+      - type: bind
+        source: ./provisioning/database-init.sh
+        target: /docker-entrypoint-initdb.d/openproject.sh
+        read_only: true
+        bind:
+          create_host_path: false
+    secrets:
+      - postgres_password
+      - postgres_admin_password
+  seed:
+    <<: *openproject
+    profiles: [bootstrap]
+    command: ["/bin/bash", "/opt/durable-memory/bootstrap.sh"]
+    volumes:
+      - assets:/var/openproject/assets
+      - ./provisioning/openproject.sh:/opt/durable-memory/openproject.sh:ro
+      - ./provisioning/bootstrap.sh:/opt/durable-memory/bootstrap.sh:ro
+      - ./provisioning/bootstrap.rb:/opt/durable-memory/bootstrap.rb:ro
+    secrets:
+      - postgres_password
+      - rails_secret
+      - health_password
+      - bootstrap_password
+  web:
+    <<: *openproject
+    profiles: [runtime]
+    command: ["./docker/prod/web"]
+  worker:
+    <<: *openproject
+    profiles: [runtime]
+    command: ["./docker/prod/worker"]
+
+networks:
+  private:
+    driver: bridge
+    internal: true
+    enable_ipv6: false
+    x-podman.disable_dns: true
+    ipam:
+      config:
+        - subnet: 192.0.2.0/28
+
+volumes:
+  database:
+    external: true
+    name: "${DURABLE_MEMORY_PROJECT:-memory}-postgres"
+  assets:
+    external: true
+    name: "${DURABLE_MEMORY_PROJECT:-memory}-assets"
+
+secrets:
+  postgres_password:
+    file: "${DURABLE_MEMORY_SECRETS:-/nonexistent}/postgres-password"
+  postgres_admin_password:
+    file: "${DURABLE_MEMORY_SECRETS:-/nonexistent}/postgres-admin-password"
+  rails_secret:
+    file: "${DURABLE_MEMORY_SECRETS:-/nonexistent}/rails-secret"
+  health_password:
+    file: "${DURABLE_MEMORY_SECRETS:-/nonexistent}/health-password"
+  bootstrap_password:
+    file: "${DURABLE_MEMORY_SECRETS:-/nonexistent}/bootstrap-password"

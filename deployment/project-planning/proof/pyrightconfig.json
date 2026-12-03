@@ -1,0 +1,9 @@
+{
+  "include": [
+    "network-isolation/probe.py",
+    "network-isolation/test_probe.py",
+    "work-packages/journey.py"
+  ],
+  "pythonVersion": "3.12",
+  "typeCheckingMode": "strict"
+}

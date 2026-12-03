@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+project_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+
+# shellcheck source=deployment/project-planning/lifecycle.sh
+source "$project_dir/lifecycle.sh"
+
+usage() {
+  printf 'Usage: bash %s {init|up|down|check {permissions|ingress|egress|replacement|all}}\n' "$0" >&2
+  exit 2
+}
+
+case ${1:-} in
+  init|up|down)
+    [[ $# == 1 ]] || usage
+    validate_host
+    exec 9>"$XDG_RUNTIME_DIR/honeyforge-openproject-$project.lock"
+    flock -n 9 || die "Another operation owns project $project."
+    ;;
+  check)
+    shift
+    exec bash "$project_dir/proof/run" "$@"
+    ;;
+  *) usage ;;
+esac
+
+case $1 in
+  init|up)
+    assert_no_containers
+    assert_no_runtime_network
+    check_secret_files postgres-password postgres-admin-password rails-secret health-password
+
+    if [[ $1 == init ]]; then
+      check_secret_files bootstrap-password
+      initialize_storage
+    else
+      verify_storage
+    fi
+
+    start_boundary
+    start_database
+    start_openproject "$1"
+    wait_for_ui
+    ;;
+  down) compose down ;;
+esac

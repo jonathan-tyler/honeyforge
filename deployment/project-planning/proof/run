@@ -1,0 +1,354 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+proof_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+project_dir=${proof_dir%/*}
+
+# shellcheck source=deployment/project-planning/lifecycle.sh
+source "$project_dir/lifecycle.sh"
+
+one_shot() {
+  compose run --rm --no-deps -T "$@"
+}
+
+require_denial() {
+  local service=$1 protocol=$2 address=$3 target_port=$4 expected=${5:-either} marker=${6:-denied} code=0 observed
+
+  one_shot "$service" deny "$protocol" "$address" "$target_port" "$marker" </dev/null || code=$?
+
+  case $code in
+    3) observed=transport ;;
+    5) observed=route ;;
+    *) die "Expected network denial from $service to $protocol $address:$target_port (exit $code)." ;;
+  esac
+
+  [[ $expected == either || $observed == "$expected" ]] || die "Expected $expected denial, got $observed."
+  printf 'Denied %s → %s %s:%s (%s).\n' "$service" "$protocol" "$address" "$target_port" "$observed"
+}
+
+verify_ingress() {
+  local listeners app_id db_id publication address addresses ipv6
+
+  wait_for_ui
+  listeners=$(ss -Hlt "sport = :$port" | awk '{print $4}') || return
+  [[ $listeners == "127.0.0.1:$port" ]] || die "Unexpected UI listeners: $listeners"
+  app_id=$(service_id application-network) || return
+  db_id=$(service_id database-network) || return
+  publication=$(engine port "$app_id" 8080/tcp) || return
+  [[ $publication == "127.0.0.1:$port" ]] || die 'The runtime did not report the exact IPv4 loopback publication.'
+  publication=$(engine port "$db_id") || return
+  [[ -z $publication ]] || die 'The database must not publish a port.'
+  one_shot host-probe connect tcp 127.0.0.1 "$port" </dev/null
+  require_denial host-probe tcp 127.0.0.1 5432
+  require_denial host-probe tcp 192.0.2.2 8080
+  require_denial host-probe tcp 192.0.2.6 5432
+  require_denial peer-probe tcp 192.0.2.2 8080
+  require_denial peer-probe tcp 192.0.2.6 5432
+
+  one_shot peer-probe echo tcp "$check_host" 18081 ingress-control </dev/null
+  require_denial peer-probe tcp "$check_host" "$port"
+  addresses=$(ip -o -4 address show scope global | awk '{sub(/\/.*/, "", $4); print $4}') || return
+  ipv6=$(ip -o -6 address show | awk '$4 ~ /^::1\// || /scope global/ {sub(/\/.*/, "", $4); print $4}') || return
+
+  while IFS= read -r address; do
+    if [[ -n $address ]]; then
+      require_denial host-probe tcp "$address" "$port"
+    fi
+  done <<<"$addresses"$'\n'"$ipv6"
+
+  wait_for_ui
+  printf 'Exact host loopback publication and positive control verified.\n'
+}
+
+counter() {
+  in_namespace "$app_ns" nft -j list counter inet durable_memory "$1" |
+    jq -er '[.nftables[] | .counter? | select(. != null)][0].packets | numbers'
+}
+
+start_receivers() {
+  local target id attempt logs
+
+  compose up -d --no-build --no-deps host-target peer-target public-target || return
+
+  for target in host-target peer-target public-target; do
+    id=$(service_id "$target") || return
+
+    for ((attempt = 0; attempt < 20; attempt++)); do
+      logs=$(engine logs "$id") || return
+
+      if grep -Fxq ready <<<"$logs"; then
+        break
+      fi
+
+      sleep 1
+    done
+
+    grep -Fxq ready <<<"$logs" || die "Controlled receiver not ready: $target"
+  done
+}
+
+receiver_logs() {
+  local target id
+
+  for target in host-target peer-target public-target; do
+    id=$(service_id "$target") || return
+    engine logs "$id" || return
+  done
+}
+
+verify_egress() {
+  local phase=$1 address protocol actual expected before after routes target_port
+
+  actual=$(one_shot app-probe namespace </dev/null) || return
+  expected=$(stat -Lc 'net:[%i]' "$app_ns") || return
+  [[ $actual == "$expected" ]] || die 'The egress probe did not enter the real application namespace.'
+  routes=$(in_namespace "$app_ns" ip -4 route show default) || return
+  [[ -z $routes ]] || die 'Unexpected IPv4 default route.'
+  routes=$(in_namespace "$app_ns" ip -6 route show default) || return
+  [[ -z $routes ]] || die 'Unexpected IPv6 default route.'
+
+  for address in "$check_host" 198.18.21.2 198.51.100.2; do
+    for protocol in tcp udp dns; do
+      one_shot peer-probe echo "$protocol" "$address" 18081 "before-$phase-$protocol" </dev/null
+      before=$(receiver_logs) || return
+      require_denial app-probe "$protocol" "$address" 18081 route "denied-$phase-$protocol"
+      after=$(receiver_logs) || return
+      [[ $after == "$before" ]] || die "A receiver observed traffic during the denied $phase probe."
+      one_shot peer-probe echo "$protocol" "$address" 18081 "after-$phase-$protocol" </dev/null
+    done
+  done
+
+  in_namespace "$app_ns" ip -4 route get 192.0.2.6 || return
+
+  for protocol in tcp udp dns; do
+    target_port=18081
+
+    if [[ $protocol == dns ]]; then
+      target_port=53
+    fi
+
+    before=$(counter output_denied) || return
+    require_denial app-probe "$protocol" 192.0.2.6 "$target_port" transport
+    after=$(counter output_denied) || return
+    [[ $after -gt $before ]] || die "No namespace firewall drop for same-link $protocol."
+    printf 'Egress %s: same-link %s firewall drops %s→%s.\n' "$phase" "$protocol" "$before" "$after"
+  done
+
+  printf 'Egress %s: no off-link routes; receiver controls passed; no delivery.\n' "$phase"
+}
+
+rails_fixture() {
+  local file=$1 tag=$2 output
+
+  output=$(compose exec -T -e RAILS_LOG_LEVEL=warn web bash /opt/durable-memory/openproject.sh \
+    bundle exec rails runner - <"$proof_dir/$file") || return
+  printf '%s\n' "$output" | awk -v tag="$tag" \
+    '$1 == tag { print substr($0, length(tag) + 2); hits++ } END { if (hits != 1) exit 1 }'
+}
+
+verify_worker() {
+  local job row attempt
+
+  job=$(rails_fixture network-isolation/job.rb DURABLE_MEMORY_JOB) || return
+  [[ $job =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] || die 'Bad test job ID.'
+
+  for ((attempt = 0; attempt < 40; attempt++)); do
+    row=$(compose exec -T database psql -XAtq --username postgres --dbname openproject \
+      --set ON_ERROR_STOP=1 --command \
+      "SELECT count(*) FROM good_jobs WHERE active_job_id = '$job' AND performed_at IS NOT NULL AND finished_at IS NOT NULL AND error IS NULL;") || return
+
+    if [[ $row == 1 ]]; then
+      printf 'Rails used the private non-superuser PostgreSQL connection and the worker completed the job.\n'
+      return 0
+    fi
+
+    sleep 1
+  done
+
+  die 'The worker did not complete the designated persisted job.'
+}
+
+check_replacement() {
+  local old_web old_db new_web new_db before
+
+  old_web=$(service_id web) || return
+  old_db=$(service_id database) || return
+  before=$(one_shot browser write "$origin" <"$scratch/fixture.json") || return
+  jq --argjson before "$before" '. + {before: $before}' "$scratch/fixture.json" >"$scratch/recover.json"
+  compose down
+  assert_project_empty containers-and-networks
+  verify_storage
+  start_boundary
+  start_database
+  start_openproject up
+  wait_for_ui
+  new_web=$(service_id web) || return
+  new_db=$(service_id database) || return
+  [[ $new_web != "$old_web" && $new_db != "$old_db" ]] || die 'Replacement must change both container IDs.'
+  one_shot browser recover "$origin" <"$scratch/recover.json"
+  printf 'Web %s → %s; database %s → %s.\n' "$old_web" "$new_web" "$old_db" "$new_db"
+  jq '{id, version, attachment_id, sha256}' <<<"$before"
+  start_receivers
+  verify_ingress
+  verify_egress replacement
+}
+
+assert_project_empty() {
+  local networks volumes
+
+  assert_no_containers
+  networks=$(engine network ls --format '{{.Name}}') || return
+  ! grep -Eq "^${project}_(private|outside|simulated-public)$" <<<"$networks" || die 'Run network already exists.'
+
+  if [[ $1 == all ]]; then
+    volumes=$(engine volume ls --format '{{.Name}}') || return
+    ! grep -Eq "^$project-(postgres|assets)$" <<<"$volumes" || die 'Run volume already exists.'
+  fi
+}
+
+cleanup_check() {
+  local code=$? suffix owner remaining container_ids networks
+
+  trap - EXIT
+  set +e
+
+  if ((owned)); then
+    if ! compose down --remove-orphans; then
+      code=1
+    fi
+
+    for suffix in postgres assets; do
+      owner=$(engine volume inspect --format '{{index .Labels "org.honeyforge.durable-memory"}}' "$project-$suffix" 2>/dev/null)
+
+      if [[ $owner == "$project" ]]; then
+        engine volume rm "$project-$suffix" || code=1
+      fi
+    done
+
+    container_ids=$(engine ps --all --quiet --filter "label=com.docker.compose.project=$project") || code=1
+    networks=$(engine network ls --format '{{.Name}}') || code=1
+    remaining=$(engine volume ls --format '{{.Name}}') || code=1
+
+    if [[ -n $container_ids ]] || grep -Eq "^${project}_(private|outside|simulated-public)$" <<<"$networks" ||
+      grep -Eq "^$project-(postgres|assets)$" <<<"$remaining"; then
+      printf 'Run-owned resources remain for %s.\n' "$project" >&2
+      code=1
+    fi
+  fi
+
+  rm -f -- "$scratch"/{fixture.json,recover.json,postgres-password,postgres-admin-password,bootstrap-password,rails-secret,health-password} || code=1
+  rmdir -- "$scratch" || code=1
+  printf 'Disposable project %s finished with exit %s (including teardown).\n' "$project" "$code"
+  exit "$code"
+}
+
+verify_stack() {
+  local selected=$1 nonce name prior replies routes startup_receivers live_receivers connections
+
+  [[ ${DURABLE_MEMORY_DISPOSABLE:-} == 1 ]] || die 'Checks require explicit opt-in on a disposable local Podman host.'
+  [[ $EUID != 0 && ${XDG_RUNTIME_DIR:-} == /* && -O $XDG_RUNTIME_DIR ]] || die 'Expected a rootless runtime directory.'
+  check_host=${DURABLE_MEMORY_CHECK_HOST_IP:-}
+
+  for name in openssl jq ip ss; do
+    command -v "$name" >/dev/null || die "Missing check command: $name"
+  done
+
+  if [[ $selected != permissions ]]; then
+    routes=$(ip -o -4 address show scope global | awk '{sub(/\/.*/, "", $4); print $4}') || return
+    grep -Fxq -- "$check_host" <<<"$routes" || die 'Supply an assigned non-loopback IPv4 in DURABLE_MEMORY_CHECK_HOST_IP.'
+    export DURABLE_MEMORY_CHECK_HOST_IP="$check_host"
+    [[ -z $(ss -Hlt 'sport = :5432 or sport = :18081') ]] || die 'Expected free database/receiver control ports.'
+    [[ -z $(ss -Hlu 'sport = :18081') ]] || die 'Expected free receiver UDP port.'
+  fi
+
+  nonce=$(openssl rand -hex 8) || return
+  project="dmcheck$nonce"
+  owned=0
+  overlay=(--file "$proof_dir/openproject.test.compose.yaml" --profile checks)
+  scratch=$(mktemp -d "$XDG_RUNTIME_DIR/honeyforge-openproject.XXXXXXXX") || return
+  secrets=$scratch
+  origin="http://127.0.0.1:$port"
+  trap cleanup_check EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  validate_host
+  exec 9>"$XDG_RUNTIME_DIR/honeyforge-openproject-check.lock"
+  flock -n 9 || die 'A disposable check is already using the test network ranges.'
+  assert_project_empty all
+  [[ -z $(ss -Hlt "sport = :$port") ]] || die 'Expected a free UI port.'
+  engine image exists localhost/honeyforge/openproject-checks:playwright-1.65.2 || die 'Preload the proof image.'
+  printf 'Disposable project %s: %s.\n' "$project" "$selected"
+
+  umask 077
+
+  for name in postgres-password postgres-admin-password bootstrap-password health-password; do
+    openssl rand -hex 32 >"$secrets/$name"
+    chmod 0444 "$secrets/$name"
+  done
+
+  openssl rand -hex 64 >"$secrets/rails-secret"
+  chmod 0444 "$secrets/rails-secret"
+  owned=1
+  initialize_storage
+  start_boundary
+
+  if [[ $selected != permissions ]]; then
+    start_receivers
+  fi
+
+  if [[ $selected == all || $selected == egress ]]; then
+    verify_egress startup
+    startup_receivers=$(receiver_logs) || return
+  fi
+
+  start_database
+
+  if [[ $selected == all || $selected == egress ]]; then
+    prior=$(counter postgres_new) || return
+  fi
+
+  start_openproject init >/dev/null
+  wait_for_ui
+
+  if [[ $selected == all || $selected == egress ]]; then
+    live_receivers=$(receiver_logs) || return
+    [[ $live_receivers == "$startup_receivers" ]] || die 'A receiver observed traffic while the workload started.'
+    replies=$(counter postgres_reply) || return
+    connections=$(counter postgres_new) || return
+    [[ $connections -gt $prior && $replies -gt 0 ]] || die 'No private PostgreSQL exchange observed through startup.'
+    rails_fixture work-packages/fixtures.rb DURABLE_MEMORY_FIXTURE >"$scratch/fixture.json"
+    one_shot browser api-write "$origin" <"$scratch/fixture.json"
+    verify_worker
+    verify_egress steady
+    wait_for_ui
+    printf 'Passed: egress.\n'
+  fi
+
+  if [[ $selected == all || $selected == permissions || $selected == replacement ]]; then
+    if [[ ! -s $scratch/fixture.json ]]; then
+      rails_fixture work-packages/fixtures.rb DURABLE_MEMORY_FIXTURE >"$scratch/fixture.json"
+    fi
+  fi
+
+  if [[ $selected == all || $selected == permissions ]]; then
+    one_shot browser permissions "$origin" <"$scratch/fixture.json"
+    printf 'Passed: permissions.\n'
+  fi
+
+  if [[ $selected == all || $selected == ingress ]]; then
+    verify_ingress
+    printf 'Passed: ingress.\n'
+  fi
+
+  if [[ $selected == all || $selected == replacement ]]; then
+    check_replacement
+    printf 'Passed: replacement.\n'
+  fi
+}
+
+if [[ $# != 1 || ! ${1:-} =~ ^(permissions|ingress|egress|replacement|all)$ ]]; then
+  printf 'Usage: bash %s {permissions|ingress|egress|replacement|all}\n' "$0" >&2
+  exit 2
+fi
+
+verify_stack "$1"
