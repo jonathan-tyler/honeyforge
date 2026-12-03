@@ -2,5 +2,7 @@
 FROM mcr.microsoft.com/playwright/python@sha256:cbd0a36dc6f6b8e8bb23703cf6cbe19ebe29e5a1ba43271a11a6c8e53c8b65d0
 
 COPY requirements.txt /tmp/requirements.txt
-RUN python3 -m venv /opt/checks \
-    && /opt/checks/bin/pip install --no-cache-dir -r /tmp/requirements.txt
+
+# The base has pip but no ensurepip; use its pip to install into the isolated environment.
+RUN python3 -m venv --without-pip /opt/checks \
+    && python3 -m pip --python /opt/checks install --no-cache-dir -r /tmp/requirements.txt
