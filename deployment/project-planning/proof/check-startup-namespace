@@ -1,0 +1,160 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+proof_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+scratch=$(mktemp -d)
+bin="$scratch/bin"
+
+cleanup() {
+  rm -f -- "$bin"/* "$scratch"/{stub,calls,output,app-net,db-net,honeyforge-openproject-check.lock}
+  rmdir -- "$bin" "$scratch"
+}
+
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+mkdir -- "$bin"
+: >"$scratch/app-net"
+: >"$scratch/db-net"
+
+for tool in bash chmod dirname env grep mktemp rm rmdir uname; do
+  ln -s -- "$(type -P "$tool")" "$bin/$tool"
+done
+
+read -r -d '' stub <<'BASH' || :
+#!/usr/bin/env bash
+set -euo pipefail
+
+record() {
+  printf '%s\n' "$1" >>"$CALLS"
+}
+
+case ${0##*/} in
+  podman)
+    [[ $1 == --remote=false ]] || exit 90
+    shift
+
+    case $1 in
+      info) printf 'true netavark\n' ;;
+      ps)
+        case ${!#} in
+          *=application-network) printf 'a%.0s' {1..64} ;;
+          *=database-network) printf 'b%.0s' {1..64} ;;
+          *=host-target|*=peer-target|*=public-target) printf 'c%.0s' {1..64} ;;
+        esac
+        ;;
+      inspect)
+        case ${!#} in
+          a*) printf '%s/app-net\n' "$XDG_RUNTIME_DIR" ;;
+          b*) printf '%s/db-net\n' "$XDG_RUNTIME_DIR" ;;
+          *) exit 90 ;;
+        esac
+        ;;
+      unshare)
+        if [[ $(<"$CALLS") == *probe* ]]; then
+          record egress-route
+
+          [[ $* == "unshare nsenter --net=$XDG_RUNTIME_DIR/app-net -- ip -4 route show default" ]] || exit 90
+
+          # Stop at the first egress route check, not at a workload boundary.
+          exit 42
+        fi
+        ;;
+      logs) printf 'ready\n' ;;
+      image|network|volume) ;;
+      *) record "unexpected engine operation: $1"; exit 90 ;;
+    esac
+    ;;
+  podman-compose)
+    case " $* " in
+      *' version --short ') printf '1.6.0\n' ;;
+      *' up -d --no-build application-network database-network '|*' up -d --no-build --no-deps host-target peer-target public-target ') ;;
+      *' run --rm --no-deps -T app-probe namespace ')
+        record probe
+        printf 'untrusted-provider-stderr\n' >&2
+
+        case $SCENARIO in
+          matching|keeper-failed) printf 'net:[4026534001]\n' ;;
+          different) printf 'net:[4026534002]\n' ;;
+          empty|both-empty) ;;
+          extra-line) printf 'untrusted-provider-stdout\nnet:[4026534001]\n' ;;
+          extra-newline) printf 'net:[4026534001]\n\n' ;;
+          nul) printf 'net:[4026534001]\0\n' ;;
+          probe-failed) printf 'net:[4026534001]\n'; exit 27 ;;
+          *) exit 90 ;;
+        esac
+        ;;
+      *' down --remove-orphans ') record teardown ;;
+      *) record 'unexpected Compose operation'; exit 90 ;;
+    esac
+    ;;
+  stat)
+    [[ $# == 3 && $1 == -Lc && $2 == 'net:[%i]' && $3 == "$XDG_RUNTIME_DIR/app-net" ]] || exit 90
+    record keeper
+
+    case $SCENARIO in
+      both-empty) ;;
+      keeper-failed)
+        printf 'untrusted-provider-keeper-stderr\n' >&2
+        printf 'net:[4026534001]\n'
+        exit 28
+        ;;
+      *) printf 'net:[4026534001]\n' ;;
+    esac
+    ;;
+  openssl) printf '%0*d\n' "$((2 * $3))" 0 ;;
+  awk)
+    IFS= read -r address
+    [[ $address == '2: eth0 inet 198.18.21.10/24 scope global eth0' ]] || exit 90
+    printf '198.18.21.10\n'
+    ;;
+  ip) printf '2: eth0 inet 198.18.21.10/24 scope global eth0\n' ;;
+  flock|ss) ;;
+  *) record "unexpected tool: ${0##*/}"; exit 90 ;;
+esac
+BASH
+printf '%s\n' "$stub" >"$scratch/stub"
+chmod 700 -- "$scratch/stub"
+
+for tool in awk curl flock ip jq nsenter nft openssl podman podman-compose ss stat timeout; do
+  ln -s -- "$scratch/stub" "$bin/$tool"
+done
+
+env -i PATH="$bin" "$bin/bash" -euc '
+  for tool in podman podman-compose stat; do
+    [[ $(type -P "$tool") == "$PATH/$tool" && "$PATH/$tool" -ef "$PATH/../stub" ]] || exit 90
+  done
+'
+
+run_case() {
+  local scenario=$1 expected_exit=$2 expected_calls=$3 expected_fields=$4
+  local calls="$scratch/calls" output="$scratch/output" exit_code=0 observed
+
+  : >"$calls"
+  env -i PATH="$bin" HOME="$scratch" XDG_RUNTIME_DIR="$scratch" CALLS="$calls" SCENARIO="$scenario" \
+    DURABLE_MEMORY_DISPOSABLE=1 DURABLE_MEMORY_CHECK_HOST_IP=198.18.21.10 \
+    "$bin/bash" "$proof_dir/run" egress >"$output" 2>&1 || exit_code=$?
+  observed=$(<"$output")
+
+  if [[ $exit_code != "$expected_exit" || $(<"$calls") != "$expected_calls" ||
+        $observed != *"$expected_fields"* || $observed == *untrusted-provider* ||
+        ( $scenario == matching && $observed == *'namespace check failed'* ) ]]; then
+    printf '%s: exit %s; recorded calls [%s]; expected exit %s and [%s]\n' \
+      "$scenario" "$exit_code" "$(<"$calls")" "$expected_exit" "$expected_calls" >&2
+    printf '%s\n' "$observed" >&2
+    return 1
+  fi
+
+  printf '%s: exit %s; expected diagnostics and call boundary verified\n' "$scenario" "$exit_code"
+}
+
+blocked=$'probe\nkeeper\nteardown'
+run_case different 1 "$blocked" 'expected net:[4026534001]; observed net:[4026534002]'
+run_case empty 1 "$blocked" 'expected net:[4026534001]; observed unavailable (empty output)'
+run_case both-empty 1 "$blocked" 'expected unavailable (empty output); observed unavailable (empty output)'
+run_case extra-line 1 "$blocked" 'expected net:[4026534001]; observed unavailable (malformed output)'
+run_case extra-newline 1 "$blocked" 'expected net:[4026534001]; observed unavailable (malformed output)'
+run_case nul 1 "$blocked" 'expected net:[4026534001]; observed unavailable (malformed output)'
+run_case probe-failed 1 "$blocked" 'expected net:[4026534001]; observed unavailable (probe command failed)'
+run_case keeper-failed 1 "$blocked" 'expected unavailable (keeper stat failed); observed net:[4026534001]'
+run_case matching 42 $'probe\nkeeper\negress-route\nteardown' ''

@@ -96,12 +96,33 @@ receiver_logs() {
   done
 }
 
-verify_egress() {
-  local phase=$1 address protocol actual expected before after routes target_port
+namespace_observation() {
+  local LC_ALL=C identity
 
-  actual=$(one_shot app-probe namespace </dev/null) || return
-  expected=$(stat -Lc 'net:[%i]' "$app_ns") || return
-  [[ $actual == "$expected" ]] || die 'The egress probe did not enter the real application namespace.'
+  # Reject NULs and extra lines rather than letting command substitution strip them.
+  if IFS= read -r -d '' identity; then
+    printf 'unavailable (malformed output)'
+  elif [[ -z $identity ]]; then
+    printf 'unavailable (empty output)'
+  elif [[ ${identity%$'\n'} =~ ^net:\[[1-9][0-9]{0,19}\]$ ]]; then
+    printf '%s' "${identity%$'\n'}"
+  else
+    printf 'unavailable (malformed output)'
+  fi
+}
+
+verify_egress() {
+  local phase=$1 address protocol observed expected before after routes target_port
+
+  observed=$(one_shot app-probe namespace </dev/null 2>/dev/null | namespace_observation) ||
+    observed='unavailable (probe command failed)'
+  expected=$(stat -Lc 'net:[%i]' "$app_ns" 2>/dev/null | namespace_observation) ||
+    expected='unavailable (keeper stat failed)'
+
+  if [[ $expected != net:* || $observed != "$expected" ]]; then
+    die "Egress $phase probe namespace check failed: expected $expected; observed $observed."
+  fi
+
   routes=$(in_namespace "$app_ns" ip -4 route show default) || return
   [[ -z $routes ]] || die 'Unexpected IPv4 default route.'
   routes=$(in_namespace "$app_ns" ip -6 route show default) || return

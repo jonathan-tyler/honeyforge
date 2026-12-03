@@ -17,6 +17,16 @@ bash proof/check-lifecycle
 The check runs `deploy` with synthetic inputs and fake tools. Its exit and
 call-order assertions do not establish runtime-provider compatibility.
 
+```sh
+bash proof/check-startup-namespace
+```
+
+This check runs the egress startup path with a recording substitute for the
+engine and synthetic namespace observations. It verifies that missing, malformed
+or differing observations stop before egress route checks or workload startup,
+and that a match reaches the first egress route check. It does not observe real
+namespace attachment.
+
 In the socket-free Dev Container, run the probe unit tests with the workspace
 Python. They use disposable loopback sockets; they do not start OpenProject:
 
@@ -103,3 +113,14 @@ peers off the private deployment bridge. The runner verifies teardown of
 run-owned containers, networks and stores. Keep stdout as a run record; do
 not publish raw logs or temporary credentials. A missing positive control,
 inaccessible namespace or failed readiness check fails the run.
+
+If the egress namespace check fails, it reports the expected keeper identity
+and the observed probe identity, or why either is unavailable. Do not bypass the
+check. Before repeating the full proof, use a separate disposable host run with
+the same provider to compare the live one-shot probe's `/proc/<pid>/ns/net`
+identity with the application keeper's. Also compare the keeper's process
+identity with the inode of its inspected `SandboxKey`. This separates a wrong
+attachment from a bad keeper reference or unusable probe output. Keep only
+validated identities, command status, and the provider's network mode; verify
+disposable resources were removed. This diagnosis does not replace any runtime
+case or its teardown check.
