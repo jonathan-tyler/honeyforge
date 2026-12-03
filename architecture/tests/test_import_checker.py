@@ -61,6 +61,40 @@ def source(root: Path, module: str, content: str) -> None:
         ),
         ("honeyforge.http.attention", "from sqlite3 import connect", "SQLite belongs to"),
         ("honeyforge.mcp.attention", "import sqlite3 as store", "SQLite belongs to"),
+        (
+            "honeyforge.dispatch.actions",
+            "from ..components.dispatch._infrastructure import task_workspace",
+            "consumer deep import",
+        ),
+        (
+            "honeyforge.dispatch.mcp_server",
+            "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n"
+            "    from ..components.dispatch import dispatch_component_factories as factories",
+            "restricted component factory",
+        ),
+        (
+            "honeyforge.components.dispatch._core.execution",
+            "from .._infrastructure import task_workspace",
+            "core-to-infrastructure/framework",
+        ),
+        (
+            "honeyforge.components.dispatch._infrastructure.task_workspace",
+            "from ....dispatch import actions",
+            "component-to-host",
+        ),
+        (
+            "honeyforge.components.dispatch._core.execution",
+            "from honeyforge.components.attention_inbox import AttentionInboxComponent",
+            "Dispatch must be independent",
+        ),
+        *(
+            (
+                "honeyforge.components.dispatch._core.execution",
+                f"import {library}",
+                "core-to-infrastructure/framework",
+            )
+            for library in ("fastmcp", "httpx", "sqlite3", "subprocess")
+        ),
     ],
 )
 def test_forbidden_edges(tmp_path: Path, consumer: str, statement: str, error: str) -> None:
@@ -68,6 +102,11 @@ def test_forbidden_edges(tmp_path: Path, consumer: str, statement: str, error: s
     source(
         tmp_path,
         "honeyforge.components.attention_inbox.attention_inbox_component_factories",
+        "",
+    )
+    source(
+        tmp_path,
+        "honeyforge.components.dispatch.dispatch_component_factories",
         "",
     )
 

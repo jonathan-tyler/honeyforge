@@ -3,8 +3,9 @@
 The MIT grant for honeyforge covers its original code, not its dependencies or base image.
 No third-party source snippets are copied into the application.
 
-The independently packaged Attention Inbox's dependencies and runtime bases
-retain their respective upstream licenses.
+The root Python distribution includes Attention Inbox and Dispatch and ships
+the project MIT license. Its dependencies and the Inbox runtime base retain
+their respective upstream licenses.
 
 ## npm inventory and attribution
 

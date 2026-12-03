@@ -1,23 +1,20 @@
 # honeyforge architecture
 
-honeyforge is a monorepo of independently buildable and releasable projects.
-Each project owns its packaging, dependencies, checks, and development
-environment. Sharing a repository neither creates a shared runtime nor requires
-projects to release together.
+honeyforge has a root Python application and an independently packaged
+terminal UI. The root wheel installs Attention Inbox and Dispatch; each has its
+own entry points and settings, and neither needs the other's services.
 
 - [UI architecture](../ui/docs/architecture.md) covers the optional terminal
   app and its reading components. Its TypeScript and npm rules apply to `ui/`,
   not the entire product.
-- [Dispatch operations](../dispatch/docs/application.md) covers MCP submission
-  and inspection and the Forgejo Actions entrypoint. The
-  [development guide](../dispatch/docs/development.md)
-  links to the Python project's checks and component documentation. Dispatch
-  does not depend on the UI.
-- The [root Python application](attention-inbox/development.md) composes
-  Attention Inbox for durable publication over MCP and direct HTTP inspection
-  and triage. See [Attention Inbox operations](attention-inbox/operations.md)
-  for deployment and client behavior. The terminal preview still uses
-  synthetic data and does not depend on the root application.
+- [Dispatch operations](dispatch/application.md) covers MCP submission and
+  inspection and the Forgejo Actions entrypoint. See the
+  [Dispatch development guide](dispatch/development.md) for its focused checks.
+- [Attention Inbox](attention-inbox/operations.md) provides durable MCP
+  publication and direct HTTP inspection and triage. See
+  [Attention Inbox development](attention-inbox/development.md) for its checks.
+  The terminal preview uses synthetic data and does not depend on the Python
+  application.
 
 The [shared Compose entry](../deployment/compose.yaml) deploys only Attention
 Inbox, using the same root application build as the
@@ -43,5 +40,5 @@ separate packet. Dispatch collects and publishes the outputs independently; the
 worker does not need Forgejo access.
 
 An MCP submission is not proof that a worker ran. MCP observes task state and
-each publication separately. See [Dispatch operations](../dispatch/docs/application.md)
+each publication separately. See [Dispatch operations](dispatch/application.md)
 for the worker isolation prerequisite and interpretation of partial results.

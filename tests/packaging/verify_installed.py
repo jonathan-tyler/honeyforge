@@ -9,6 +9,7 @@ import tarfile
 import tempfile
 import time
 import zipfile
+from configparser import ConfigParser
 from pathlib import Path
 
 import httpx
@@ -142,10 +143,26 @@ def main() -> None:
         metadata = [name for name in names if name.endswith(".dist-info/METADATA")]
 
         assert len(metadata) == 1
-        assert b"\nName: honeyforge\n" in archive.read(metadata[0])
+        package_metadata = archive.read(metadata[0])
+        assert b"\nName: honeyforge\n" in package_metadata
+        assert b"\nRequires-Dist: httpx" in package_metadata
+        assert b"\nLicense-Expression: MIT\n" in package_metadata
+        info = metadata[0].removesuffix("/METADATA")
+        assert archive.read(f"{info}/licenses/LICENSE.md") == (root / "LICENSE.md").read_bytes()
         assert not any(name.endswith(".dist-info/licenses/NOTICE.md") for name in names)
         assert not any(name.startswith("agent_services/") for name in names)
         assert not any("/tests/" in name or name.startswith("architecture/") for name in names)
+
+        entrypoints = ConfigParser()
+        entrypoints.read_string(archive.read(f"{info}/entry_points.txt").decode("utf-8"))
+
+        assert {"honeyforge-dispatch", "honeyforge-dispatch-actions"} <= set(
+            entrypoints["console_scripts"]
+        )
+        assert not any(name.startswith("honeyforge_dispatch/") for name in names)
+        assert [name for name in names if name.endswith("/dispatch_component.py")] == [
+            "honeyforge/components/dispatch/dispatch_component.py"
+        ]
 
     requirements = work / "requirements.txt"
     run(
@@ -200,7 +217,7 @@ def main() -> None:
         distributions = {package["name"] for package in json.loads(installed)}
 
         assert "honeyforge" in distributions
-        assert not {"attention-inbox", "attention-index"} & distributions
+        assert not {"attention-inbox", "attention-index", "honeyforge-dispatch"} & distributions
 
         # Invoke the installed console script, not a source module or editable fallback.
         entrypoint = subprocess.run(

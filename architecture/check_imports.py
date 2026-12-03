@@ -7,13 +7,17 @@ from pathlib import Path
 APPLICATION = "honeyforge"
 COMPONENTS = f"{APPLICATION}.components."
 INBOX = f"{COMPONENTS}attention_inbox"
-INBOX_STORAGE = f"{INBOX}._infrastructure"
-FACTORY = "attention_inbox_component_factories"
+DISPATCH = f"{COMPONENTS}dispatch"
+SQLITE_OWNERS = (f"{INBOX}._infrastructure", f"{DISPATCH}._infrastructure", f"{INBOX}.tests")
 FACTORY_CONSUMERS = {
-    f"{APPLICATION}.composition",
-    f"{INBOX}.tests.conftest",
-    f"{INBOX}.tests.test_construction",
+    f"{INBOX}.attention_inbox_component_factories": {
+        f"{APPLICATION}.composition",
+        f"{INBOX}.tests.conftest",
+        f"{INBOX}.tests.test_construction",
+    },
+    f"{DISPATCH}.dispatch_component_factories": {f"{APPLICATION}.dispatch.composition"},
 }
+DISPATCH_CORE_LIBRARIES = {"base64", "hashlib", "hmac", "pydantic", "secrets", "time"}
 CORE_LIBRARIES = {
     "__future__",
     "collections",
@@ -97,11 +101,20 @@ def check(source_root: Path, consumer_roots: tuple[Path, ...] = ()) -> list[str]
                 target_owner = component(target)
                 violation = None
 
-                if target.rsplit(".", 1)[-1] == FACTORY:
-                    if name not in FACTORY_CONSUMERS:
+                factory_consumers = FACTORY_CONSUMERS.get(target)
+
+                if factory_consumers is not None:
+                    if name not in factory_consumers:
                         violation = "restricted component factory"
                 elif target_owner and target != target_owner and owner != target_owner:
                     violation = "consumer deep import"
+                elif (
+                    owner
+                    and target_owner
+                    and owner != target_owner
+                    and DISPATCH in (owner, target_owner)
+                ):
+                    violation = "Dispatch must be independent of sibling components"
 
                 if (
                     owner
@@ -111,24 +124,30 @@ def check(source_root: Path, consumer_roots: tuple[Path, ...] = ()) -> list[str]
                     violation = "component-to-host edge"
 
                 if owner and "._core" in name and violation is None:
+                    library = target.split(".", 1)[0]
+                    allowed_library = library in CORE_LIBRARIES or (
+                        owner == DISPATCH and library in DISPATCH_CORE_LIBRARIES
+                    )
+
                     if (
                         "._infrastructure" in target
-                        or target.endswith(FACTORY)
-                        or not (target.split(".")[0] in CORE_LIBRARIES or target_owner)
+                        or factory_consumers is not None
+                        or not (allowed_library or target_owner)
                     ):
                         violation = "core-to-infrastructure/framework edge"
 
-                if owner and "._infrastructure" in name and target.endswith(FACTORY):
+                if owner and "._infrastructure" in name and factory_consumers is not None:
                     violation = "adapter-to-factory edge"
 
                 if (
                     violation is None
                     and (name == APPLICATION or name.startswith(f"{APPLICATION}."))
                     and target.split(".", 1)[0] in {"sqlite3", "_sqlite3"}
-                    and name != INBOX_STORAGE
-                    and not name.startswith((f"{INBOX_STORAGE}.", f"{INBOX}.tests."))
+                    and not any(
+                        name == root or name.startswith(f"{root}.") for root in SQLITE_OWNERS
+                    )
                 ):
-                    violation = "SQLite belongs to Inbox infrastructure"
+                    violation = "SQLite belongs to component infrastructure"
 
                 if target.split(".", 1)[0] in {"importlib", "builtins"}:
                     violation = "dynamic import mechanisms are not supported"

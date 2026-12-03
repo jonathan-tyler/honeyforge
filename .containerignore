@@ -8,7 +8,6 @@
 **/__pycache__
 .devcontainer
 attention-inbox
-dispatch
 ui
 licensing
 docs
