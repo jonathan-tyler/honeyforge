@@ -106,8 +106,9 @@ per dispatch repository/origin. Extend the Runner's operator settings with:
 }
 ```
 
-`git_username` is needed for source readback; MCP does not need an `execution`
-block. Allow only Forgejo actor IDs authorized to apply the dispatch label,
+`git_username` is needed for source readback. Host/VM-only MCP intake does not
+need an `execution` block; the local Dev Container choice requires it.
+Allow only Forgejo actor IDs authorized to apply the dispatch label,
 including the intake token's actor if intake requests dispatch. Use only
 permitted personal source copies. The supervisor token needs read and
 branch-creation access to these copies, input package read access, and result
@@ -193,7 +194,7 @@ Example `/operator/devcontainer.json` for a preloaded worker image:
 }
 ```
 
-Install the fixed Develop entrypoint at the configured absolute **container**
+Install the fixed task entrypoint at the configured absolute **container**
 path. It receives the same `--checkout`, `--instructions` and `--packet`
 interface as Host/VM, with container paths and the attempt home as `HOME`.
 It uses the same `0`/`10` convention and must write and commit outputs before

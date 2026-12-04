@@ -83,11 +83,16 @@ class ForgejoDispatchSettings(BaseModel):
     local_dev_container: LocalDevContainerSettings | None = None
 
     @model_validator(mode="after")
-    def unique_execution_ids(self) -> Self:
-        if (
-            self.local_dev_container is not None
-            and self.local_dev_container.execution_id == self.host_vm
-        ):
+    def valid_execution_choices(self) -> Self:
+        local = self.local_dev_container
+
+        if local is None:
+            return self
+
+        if self.execution is None:
+            raise ValueError("Local Dev Container execution requires supervisor settings")
+
+        if local.execution_id == self.host_vm:
             raise ValueError("Execution IDs must be unique")
 
         return self

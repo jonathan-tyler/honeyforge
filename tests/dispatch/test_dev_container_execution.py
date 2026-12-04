@@ -188,6 +188,25 @@ async def test_unknown_or_disabled_execution_is_rejected_without_forgejo_writes(
         assert not environment.substitute.requests
 
 
+@pytest.mark.parametrize("invalid", ["missing-supervisor", "duplicate-id"])
+def test_invalid_local_choice_configuration_prevents_startup(tmp_path: Path, invalid: str) -> None:
+    with assignment_environment(tmp_path) as environment, httpx.Client() as http:
+        enable(environment, "success")
+        settings: dict[str, object] = json.loads(environment.config.read_text())
+
+        if invalid == "missing-supervisor":
+            del settings["execution"]
+        else:
+            settings["host_vm"] = "test-podman"
+
+        environment.config.write_text(json.dumps(settings))
+
+        with pytest.raises(ValueError, match="configuration is invalid"):
+            create_application(environment.config, http)
+
+        assert not environment.substitute.requests
+
+
 @pytest.mark.parametrize("failure", ["disabled", "unavailable", "rebound", "wrong-bytes"])
 async def test_queued_local_choice_cannot_run_on_a_different_or_unavailable_destination(
     tmp_path: Path,
