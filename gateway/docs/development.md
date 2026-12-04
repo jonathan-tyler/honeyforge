@@ -20,3 +20,9 @@ installing them into the image's shared tool environment.
 The configuration does not mount a container runtime socket or host credentials.
 Do not add them when entering the workspace. When done, exit the shell and run
 `podman stop <containerId>` on the host, using the ID reported by `up`.
+
+If Podman creates the container but `up` hangs waiting for startup, check
+`podman ps` and stop the container created by that invocation before retrying.
+With Podman's journald event backend on WSL, retry `up` with
+`--docker-arg=--events-backend=file` to select the file event backend for that
+invocation without changing host configuration.
