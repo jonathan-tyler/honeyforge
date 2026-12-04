@@ -34,5 +34,42 @@ checkout. From the environment's parent directory, run its Python with
 `HONEYFORGE_REQUIRE_WHEEL=1` and `-I -m pytest -q /path/to/honeyforge/tests/dispatch`.
 Do not install the application in editable mode or add its source to `PYTHONPATH`.
 
+## Build the Linux Actions bundle
+
+This is a separate PyInstaller one-directory archive for `honeyforge-dispatch-actions`
+only. It does not replace the wheel for MCP or retention. Build as nonroot in the
+pinned development container, from a clean checkout. Download the pinned build
+RPMs into a disposable repository output directory using the container's configured
+Hummingbird repository; do not install them:
+
+```sh
+mkdir -p output/dispatch/build-inputs
+dnf download --from-repo=public-hummingbird-x86_64-rpms --destdir=output/dispatch/build-inputs \
+  binutils-2.46.1-1.4.hum1.x86_64 \
+  elfutils-debuginfod-client-0.197-3.hum1.x86_64 \
+  elfutils-libelf-0.197-3.hum1.x86_64 \
+  elfutils-libs-0.197-3.hum1.x86_64 \
+  jansson-2.14-5.1.hum1.x86_64 \
+  zlib-ng-2.3.3-6.1.hum1.x86_64
+python3.13 -I deployment/dispatch/build_bundle.py output/dispatch/build-inputs
+```
+
+The build verifies the interpreter and RPM inputs. It installs hash-pinned wheels
+from PyPI into a disposable build environment. Pass `--offline` to use an existing
+hash-verified uv cache. When updating the runtime pins in
+[`bundle-requirements.txt`](../../deployment/dispatch/bundle-requirements.txt),
+keep them aligned with `uv.lock`; PyInstaller and its build-only dependencies are
+pinned separately in that file. A successful build prints the archive SHA-256 and
+writes it under `output/dispatch/<full-commit>/`. Repeated builds are not guaranteed
+to produce identical bytes.
+
+Unpack the archive into disposable storage outside the checkout. Keep
+`_internal/` beside the executable and retain the enclosed license notices. Set
+`HONEYFORGE_TEST_ACTIONS_EXECUTABLE` to the absolute path of the unpacked command
+when running `tests/dispatch/test_assignment_execution.py` in the regular wheel
+test environment. The fixture starts the supervisor from disposable storage with
+an empty command search path, while the separate test driver and launcher use
+their own tools. The test is not a native host compatibility check.
+
 See [Dispatch operations](application.md) for operator settings and
 [Dispatch internals](components/dispatch.md) for component ownership.

@@ -6,7 +6,7 @@ from pathlib import Path
 import httpx
 from fastmcp import Client
 
-from honeyforge.dispatch.composition import create_application
+from honeyforge.dispatch.mcp_server import create_application
 
 from .assignment_environment import INSTRUCTIONS, assignment_environment
 from .forgejo_substitute import payload

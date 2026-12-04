@@ -14,8 +14,9 @@ from fastmcp.exceptions import ToolError
 
 from honeyforge.components.executions import ExecutionUnavailable
 from honeyforge.dispatch.actions import main as handle_issue
-from honeyforge.dispatch.composition import create_application, create_components
+from honeyforge.dispatch.composition import create_components
 from honeyforge.dispatch.maintenance import main as run_scheduled_maintenance
+from honeyforge.dispatch.mcp_server import create_application
 
 from .assignment_environment import INSTRUCTIONS, AssignmentEnvironment, assignment_environment, git
 from .forgejo_substitute import payload

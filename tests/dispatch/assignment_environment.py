@@ -1,5 +1,6 @@
 import asyncio
 import json
+import os
 import subprocess
 import sys
 from collections.abc import AsyncGenerator, Generator
@@ -248,6 +249,10 @@ class AssignmentEnvironment:
         return [cast(Invocation, json.loads(line)) for line in log.read_text().splitlines()]
 
     def event(self, issue: int = 1, **fields: str) -> dict[str, str]:
+        if "HONEYFORGE_TEST_ACTIONS_EXECUTABLE" in os.environ:
+            # Git and the launcher still use the supervisor's explicit child environments.
+            fields = {"PATH": str(self.directory / "no-commands"), **fields}
+
         return {
             "HONEYFORGE_DISPATCH_CONFIG": str(self.config),
             "DISPATCH_EVENT_ACTION": "label_updated",
@@ -260,6 +265,16 @@ class AssignmentEnvironment:
 
     @property
     def command(self) -> str:
+        candidate = os.environ.get("HONEYFORGE_TEST_ACTIONS_EXECUTABLE")
+
+        if candidate is not None:
+            executable = Path(candidate)
+
+            if not executable.is_absolute():
+                raise ValueError("HONEYFORGE_TEST_ACTIONS_EXECUTABLE must be an absolute path")
+
+            return str(executable)
+
         return str(Path(sys.executable).parent / "honeyforge-dispatch-actions")
 
     @asynccontextmanager

@@ -7,7 +7,7 @@ import httpx
 from fastmcp import FastMCP
 from fastmcp.client.client import CallToolResult
 
-from honeyforge.dispatch.composition import create_application
+from honeyforge.dispatch.mcp_server import create_application
 
 COMMIT = "c7c0bce72f289f9c947ed817ddbc42a96dd42133"
 INSTRUCTIONS = "Inspect café sources.\nDo not execute the submitted task.\n"

@@ -19,7 +19,7 @@ from fastmcp.client.transports import FastMCPTransport
 from fastmcp.exceptions import ToolError
 
 from honeyforge.dispatch.actions import main as handle_actions_event
-from honeyforge.dispatch.composition import create_application
+from honeyforge.dispatch.mcp_server import create_application
 
 from .assignment_environment import (
     FIRST_MARKER,

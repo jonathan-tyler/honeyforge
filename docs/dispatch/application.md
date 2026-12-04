@@ -81,6 +81,15 @@ wheel in the trusted Runner environment and keep the installed
 route other repositories' jobs or user-modifiable workflows to this Runner. The
 workflow does not check out caller code or interpolate issue text into a command.
 
+For an Actions-only candidate, see the [Linux bundle build](development.md#build-the-linux-actions-bundle).
+Verify the archive hash before unpacking. Keep the directory together and use the
+executable by absolute path from trusted storage. The bundle contains Python and
+its runtime libraries; it does not contain Git, the isolation launcher, MCP, or
+retention. It targets Linux x86-64 with the glibc loader (built with glibc 2.43),
+not musl or a statically linked Linux target. Verify it on the target host before
+substituting it for the wheel's Actions command. Use the same settings and event
+environment either way.
+
 Set `HONEYFORGE_DISPATCH_CONFIG` outside the workflow. Use the same private,
 persistent SQLite database for MCP and the installed supervisor. Keep one database
 per dispatch repository/origin. Extend the Runner's operator settings with:

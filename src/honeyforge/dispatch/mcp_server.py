@@ -1,5 +1,7 @@
+from pathlib import Path
 from typing import Annotated
 
+import httpx
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from pydantic import Field, ValidationError
@@ -18,6 +20,13 @@ from ..components.assignments import (
     ResultView,
     SubmissionOutcome,
 )
+from .composition import create_components
+
+
+def create_application(config_file: Path, client: httpx.Client) -> FastMCP:
+    assignments, _ = create_components(config_file, client)
+
+    return create_mcp_server(assignments)
 
 
 def create_mcp_server(component: AssignmentsComponent) -> FastMCP:

@@ -1,7 +1,6 @@
 from pathlib import Path
 
 import httpx
-from fastmcp import FastMCP
 from pydantic import ValidationError
 
 from ..components.assignments import AssignmentsComponent
@@ -15,12 +14,6 @@ from ..components.executions.executions_component_factories import (
     create_forgejo_executions_component,
 )
 from .configuration import ForgejoDispatchSettings
-from .mcp_server import create_mcp_server
-
-
-def create_application(config_file: Path, client: httpx.Client) -> FastMCP:
-    assignments, _ = create_components(config_file, client)
-    return create_mcp_server(assignments)
 
 
 def create_components(

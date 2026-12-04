@@ -3,7 +3,7 @@ from pathlib import Path
 
 import httpx
 
-from .composition import create_application
+from .mcp_server import create_application
 
 
 def main() -> None:

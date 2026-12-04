@@ -4,7 +4,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from honeyforge.dispatch.composition import create_application
+from honeyforge.dispatch.mcp_server import create_application
 
 from .forgejo_substitute import ForgejoSubstitute, write_settings
 
