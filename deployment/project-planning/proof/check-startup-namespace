@@ -29,6 +29,33 @@ record() {
   printf '%s\n' "$1" >>"$CALLS"
 }
 
+printf -v app_id '%0*d' 64 1
+printf -v replacement_id '%0*d' 64 2
+project=dmcheck0000000000000000
+
+keeper_inspect() {
+  local id=$1 started=1796346000000000001 pid=1234 status=running service=application-network
+  local owner=$project sandbox="$XDG_RUNTIME_DIR/app-net"
+
+  case $SCENARIO in
+    wrong-owner) owner=anotherproject ;;
+    wrong-service) service=database-network ;;
+    wrong-sandbox) sandbox="$XDG_RUNTIME_DIR/db-net" ;;
+    wrong-inspect-id) id=$replacement_id ;;
+    stopped) status=exited ;;
+    invalid-pid) pid=0 ;;
+    observation-race) [[ $(<"$CALLS") != keeper ]] || started=1796346000000000002 ;;
+    restarted) [[ $(<"$CALLS") != *probe* ]] || started=1796346000000000002 ;;
+  esac
+
+  printf '%s %s %s %s %s %s %s\n' "$id" "$status" "$pid" "$started" "$owner" "$service" "$sandbox"
+
+  case $SCENARIO in
+    malformed-inspect) printf '\0untrusted-provider-inspect\n' ;;
+    inspect-failed) printf 'untrusted-provider-inspect-error\n' >&2; return 28 ;;
+  esac
+}
+
 case ${0##*/} in
   podman)
     [[ $1 == --remote=false ]] || exit 90
@@ -38,15 +65,32 @@ case ${0##*/} in
       info) printf 'true netavark\n' ;;
       ps)
         case ${!#} in
-          *=application-network) printf 'a%.0s' {1..64} ;;
+          *=application-network)
+            [[ $# == 7 && $2 == --no-trunc && $3 == --quiet && $4 == --filter &&
+               $5 == "label=com.docker.compose.project=$project" && $6 == --filter &&
+               $7 == 'label=com.docker.compose.service=application-network' ]] || exit 90
+
+            if [[ $(<"$CALLS") == *probe* ]]; then
+              case $SCENARIO in
+                missing-keeper) exit 0 ;;
+                ambiguous-keeper) printf '%s\n%s\n' "$app_id" "$replacement_id"; exit 0 ;;
+                replaced) printf '%s\n' "$replacement_id"; exit 0 ;;
+              esac
+            fi
+
+            printf '%s\n' "$app_id"
+            ;;
           *=database-network) printf 'b%.0s' {1..64} ;;
           *=host-target|*=peer-target|*=public-target) printf 'c%.0s' {1..64} ;;
         esac
         ;;
       inspect)
-        case ${!#} in
-          a*) printf '%s/app-net\n' "$XDG_RUNTIME_DIR" ;;
-          b*) printf '%s/db-net\n' "$XDG_RUNTIME_DIR" ;;
+        [[ $# == 6 && $2 == --type && $3 == container && $4 == --format ]] || exit 90
+
+        case "$5:${!#}" in
+          '{{.NetworkSettings.SandboxKey}}:'"$app_id") printf '%s/app-net\n' "$XDG_RUNTIME_DIR" ;;
+          '{{.NetworkSettings.SandboxKey}}:'b*) printf '%s/db-net\n' "$XDG_RUNTIME_DIR" ;;
+          '{{.Id}} '*":$app_id"|'{{.Id}} '*":$replacement_id") keeper_inspect "${!#}" ;;
           *) exit 90 ;;
         esac
         ;;
@@ -74,14 +118,14 @@ case ${0##*/} in
         printf 'untrusted-provider-stderr\n' >&2
 
         case $SCENARIO in
-          matching|keeper-failed) printf 'net:[4026534001]\n' ;;
           different) printf 'net:[4026534002]\n' ;;
-          empty|both-empty) ;;
+          sandbox-identity) printf 'net:[80178]\n' ;;
+          empty) ;;
           extra-line) printf 'untrusted-provider-stdout\nnet:[4026534001]\n' ;;
           extra-newline) printf 'net:[4026534001]\n\n' ;;
           nul) printf 'net:[4026534001]\0\n' ;;
           probe-failed) printf 'net:[4026534001]\n'; exit 27 ;;
-          *) exit 90 ;;
+          *) printf 'net:[4026534001]\n' ;;
         esac
         ;;
       *' down --remove-orphans ') record teardown ;;
@@ -90,11 +134,17 @@ case ${0##*/} in
     ;;
   stat)
     [[ $# == 3 && $1 == -Lc && $2 == 'net:[%i]' && $3 == "$XDG_RUNTIME_DIR/app-net" ]] || exit 90
+    record sandbox-stat
+    printf 'net:[80178]\n'
+    ;;
+  readlink)
+    [[ $# == 2 && $1 == -- && $2 == /proc/1234/ns/net ]] || exit 90
     record keeper
 
-    case $SCENARIO in
-      both-empty) ;;
-      keeper-failed)
+    case "$SCENARIO:$(<"$CALLS")" in
+      malformed-proc:*) printf 'net:[4026534001]\nuntrusted-provider-proc\n' ;;
+      changed-namespace:*probe*) printf 'net:[4026534002]\n' ;;
+      proc-failed:*)
         printf 'untrusted-provider-keeper-stderr\n' >&2
         printf 'net:[4026534001]\n'
         exit 28
@@ -116,12 +166,12 @@ BASH
 printf '%s\n' "$stub" >"$scratch/stub"
 chmod 700 -- "$scratch/stub"
 
-for tool in awk curl flock ip jq nsenter nft openssl podman podman-compose ss stat timeout; do
+for tool in awk curl flock ip jq nsenter nft openssl podman podman-compose readlink ss stat timeout; do
   ln -s -- "$scratch/stub" "$bin/$tool"
 done
 
 env -i PATH="$bin" "$bin/bash" -euc '
-  for tool in podman podman-compose stat; do
+  for tool in podman podman-compose readlink stat; do
     [[ $(type -P "$tool") == "$PATH/$tool" && "$PATH/$tool" -ef "$PATH/../stub" ]] || exit 90
   done
 '
@@ -148,13 +198,31 @@ run_case() {
   printf '%s: exit %s; expected diagnostics and call boundary verified\n' "$scenario" "$exit_code"
 }
 
-blocked=$'probe\nkeeper\nteardown'
+blocked=$'keeper\nprobe\nkeeper\nteardown'
 run_case different 1 "$blocked" 'expected net:[4026534001]; observed net:[4026534002]'
+run_case sandbox-identity 1 "$blocked" 'expected net:[4026534001]; observed net:[80178]'
 run_case empty 1 "$blocked" 'expected net:[4026534001]; observed unavailable (empty output)'
-run_case both-empty 1 "$blocked" 'expected unavailable (empty output); observed unavailable (empty output)'
 run_case extra-line 1 "$blocked" 'expected net:[4026534001]; observed unavailable (malformed output)'
 run_case extra-newline 1 "$blocked" 'expected net:[4026534001]; observed unavailable (malformed output)'
 run_case nul 1 "$blocked" 'expected net:[4026534001]; observed unavailable (malformed output)'
 run_case probe-failed 1 "$blocked" 'expected net:[4026534001]; observed unavailable (probe command failed)'
-run_case keeper-failed 1 "$blocked" 'expected unavailable (keeper stat failed); observed net:[4026534001]'
-run_case matching 42 $'probe\nkeeper\negress-route\nteardown' ''
+
+gone=$'keeper\nprobe\nteardown'
+for scenario in missing-keeper ambiguous-keeper; do
+  run_case "$scenario" 1 "$gone" 'expected unavailable (keeper observation failed); observed net:[4026534001]'
+done
+
+for scenario in replaced restarted changed-namespace; do
+  run_case "$scenario" 1 "$blocked" 'expected unavailable (keeper changed); observed net:[4026534001]'
+done
+
+unverified='expected unavailable (keeper observation failed); observed unavailable (probe not run)'
+for scenario in wrong-owner wrong-service wrong-sandbox wrong-inspect-id stopped invalid-pid malformed-inspect inspect-failed; do
+  run_case "$scenario" 1 teardown "$unverified"
+done
+
+for scenario in observation-race malformed-proc proc-failed; do
+  run_case "$scenario" 1 $'keeper\nteardown' "$unverified"
+done
+
+run_case matching 42 $'keeper\nprobe\nkeeper\negress-route\nteardown' ''

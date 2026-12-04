@@ -111,13 +111,69 @@ namespace_observation() {
   fi
 }
 
+keeper_process_record() {
+  local LC_ALL=C container=$1 record process suffix
+
+  if IFS= read -r -d '' record; then
+    return 1
+  fi
+
+  record=${record%$'\n'}
+  suffix=" $project application-network $app_ns"
+  [[ $record == "$container running "*"$suffix" ]] || return 1
+  process=${record#"$container running "}
+  process=${process%"$suffix"}
+  [[ $process =~ ^[1-9][0-9]{0,9}\ [1-9][0-9]{0,18}$ ]] || return 1
+  printf '%s %s\n' "$container" "$process"
+}
+
+keeper_process() {
+  local container
+  local format='{{.Id}} {{.State.Status}} {{.State.Pid}} {{.State.StartedAt.UnixNano}}'
+  format+=' {{index .Config.Labels "com.docker.compose.project"}}'
+  format+=' {{index .Config.Labels "com.docker.compose.service"}} {{.NetworkSettings.SandboxKey}}'
+
+  container=$(service_id application-network) || return
+
+  # Confirm this is the running service whose sandbox path was configured.
+  engine inspect --type container --format "$format" "$container" | keeper_process_record "$container"
+}
+
+keeper_observation() {
+  local before after namespace pid
+
+  before=$(keeper_process) || return
+  pid=${before#* }
+  pid=${pid%% *}
+  namespace=$(readlink -- "/proc/$pid/ns/net" | namespace_observation) || return
+  [[ $namespace == net:* ]] || return 1
+
+  # Recheck identity and start time around the procfs read to reject restarts and stale PIDs.
+  after=$(keeper_process) || return
+  [[ $after == "$before" ]] || return 1
+  printf '%s %s\n' "$before" "$namespace"
+}
+
 verify_egress() {
   local phase=$1 address protocol observed expected before after routes target_port
+  local keeper_before keeper_after
 
-  observed=$(one_shot app-probe namespace </dev/null 2>/dev/null | namespace_observation) ||
-    observed='unavailable (probe command failed)'
-  expected=$(stat -Lc 'net:[%i]' "$app_ns" 2>/dev/null | namespace_observation) ||
-    expected='unavailable (keeper stat failed)'
+  expected='unavailable (keeper observation failed)'
+  observed='unavailable (probe not run)'
+
+  # Sandwich the one-shot with independently bound process namespace observations.
+  if keeper_before=$(keeper_observation 2>/dev/null); then
+    observed=$(one_shot app-probe namespace </dev/null 2>/dev/null | namespace_observation) ||
+      observed='unavailable (probe command failed)'
+
+    if ! keeper_after=$(keeper_observation 2>/dev/null); then
+      expected='unavailable (keeper observation failed)'
+    elif [[ $keeper_before != "$keeper_after" ]]; then
+      expected='unavailable (keeper changed)'
+    else
+      expected=${keeper_before##* }
+    fi
+  fi
 
   if [[ $expected != net:* || $observed != "$expected" ]]; then
     die "Egress $phase probe namespace check failed: expected $expected; observed $observed."
