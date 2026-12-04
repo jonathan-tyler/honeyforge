@@ -1,0 +1,6 @@
+*
+!Containerfile
+!keys/
+!keys/RPM-GPG-KEY-fedora-43-primary
+!repositories/
+!repositories/fedora-43.repo

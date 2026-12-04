@@ -1,0 +1,6 @@
+[fedora-43]
+name=Fedora 43 - $basearch
+metalink=https://mirrors.fedoraproject.org/metalink?repo=fedora-43&arch=$basearch
+enabled=0
+gpgcheck=1
+gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-fedora-43-primary

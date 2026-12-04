@@ -1,0 +1,33 @@
+# Source: Hummingbird Python 3.13.18 builder, stream 3.13, linux/amd64.
+FROM registry.access.redhat.com/hi/python@sha256:fa9cee6d51b864d789090dd683b6b2fd675da6ac308e8607228980afd9ae1e76 AS development
+
+ENV HOME=/home/nonroot \
+    PATH=/opt/tools/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    UV_PYTHON_DOWNLOADS=never \
+    UV_LINK_MODE=copy
+
+USER 0
+
+RUN dnf install -y git jq \
+    && dnf clean all
+
+COPY keys/RPM-GPG-KEY-fedora-43-primary /etc/pki/rpm-gpg/RPM-GPG-KEY-fedora-43-primary
+COPY repositories/fedora-43.repo /etc/yum.repos.d/fedora-43.repo
+
+# The Hummingbird package repository does not provide Zsh.
+RUN rpm --import /etc/pki/rpm-gpg/RPM-GPG-KEY-fedora-43-primary \
+    && dnf --assumeyes --disablerepo='*' --enablerepo=fedora-43 \
+        --setopt=install_weak_deps=False install zsh \
+    && dnf clean all \
+    && rm -f /etc/yum.repos.d/fedora-43.repo
+
+RUN python3.13 -m venv /opt/tools \
+    && /opt/tools/bin/pip install --no-cache-dir \
+        uv==0.13.10 ruff==0.17.6 pytest==9.2.0 basedpyright==1.40.2
+
+RUN groupadd nonroot \
+    && useradd --gid nonroot --create-home --shell /bin/bash nonroot
+
+USER nonroot
+WORKDIR /workspaces
+CMD ["sleep", "infinity"]
