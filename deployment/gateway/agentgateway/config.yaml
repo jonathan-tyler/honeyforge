@@ -1,0 +1,47 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/agentgateway/agentgateway/refs/tags/v1.8.1/schema/config.json
+config:
+  adminAddr: "off"
+  statsAddr: "off"
+  readinessAddr: "off"
+  enableIpv6: false
+gateways:
+  fixture:
+    port: 8080
+    protocol: HTTP
+routes:
+  - name: mcp
+    gateways: [fixture]
+    matches:
+      - path: {exact: /mcp}
+    policies:
+      apiKey:
+        mode: strict
+        keys:
+          - key: fixture-mcp-only
+        location: &bearer
+          header: {name: authorization, prefix: "Bearer "}
+    backends:
+      - mcp:
+          statefulMode: stateful
+          prefixMode: never
+          targets:
+            - name: fixture-inspector
+              mcp:
+                host: http://mcp-upstream:8090/mcp
+  - name: chat
+    gateways: [fixture]
+    matches:
+      - path: {exact: /v1/chat/completions}
+    policies:
+      apiKey:
+        mode: strict
+        location: *bearer
+        keys:
+          - key: fixture-chat-only
+    backends:
+      - ai:
+          name: fixture-chat
+          hostOverride: model-upstream:8090
+          pathOverride: /v1/chat/completions
+          provider:
+            openAI: {}

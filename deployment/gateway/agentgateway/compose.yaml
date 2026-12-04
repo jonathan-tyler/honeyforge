@@ -1,0 +1,57 @@
+x-isolated: &isolated
+  platform: linux/amd64
+  user: "65532:65532"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  labels: &owner
+    io.honeyforge.agentgateway.proof: ${AGENTGATEWAY_FIXTURE_PROJECT:?set a unique fixture project}
+
+x-upstream: &upstream
+  <<: *isolated
+  # Hummingbird Python 3.13.18 runtime, linux/amd64.
+  image: registry.access.redhat.com/hi/python@sha256:d38336689e0329e5c1fe12c9fcf950587e0d2c94f7c259714b8ed8c91adf755c
+  volumes:
+    - ./standin.py:/fixture/standin.py:ro
+  networks: [routes]
+
+services:
+  gateway:
+    <<: *isolated
+    # Agentgateway v1.8.1, linux/amd64.
+    image: cr.agentgateway.dev/agentgateway@sha256:dccec864e142adac5e17f88097954cea130028382f4bc937a8b2aacf60d0c7cb
+    command: [-f, /fixture/config.yaml]
+    volumes:
+      - ./config.yaml:/fixture/config.yaml:ro
+    networks: [routes]
+
+  mcp-upstream:
+    <<: *upstream
+    command: [python3.13, -B, /fixture/standin.py, mcp]
+
+  model-upstream:
+    <<: *upstream
+    command: [python3.13, -B, /fixture/standin.py, model]
+
+  excluded-upstream:
+    <<: *upstream
+    command: [python3.13, -B, /fixture/standin.py, excluded]
+    networks: [excluded]
+
+  probe:
+    <<: *upstream
+    profiles: [proof]
+    command: [python3.13, -B, /fixture/probe.py]
+    volumes:
+      - ./probe.py:/fixture/probe.py:ro
+    networks: [routes, excluded]
+
+networks:
+  routes:
+    name: ${AGENTGATEWAY_FIXTURE_PROJECT:?set a unique fixture project}_routes
+    internal: true
+    labels: *owner
+  excluded:
+    name: ${AGENTGATEWAY_FIXTURE_PROJECT:?set a unique fixture project}_excluded
+    internal: true
+    labels: *owner
