@@ -1,10 +1,37 @@
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Self
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    SecretStr,
+    field_validator,
+    model_validator,
+)
+
+from ..components.executions import ExecutionId
 
 RepositoryName = Annotated[str, Field(pattern=r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")]
+
+
+def absolute_path(value: Path) -> Path:
+    if not value.is_absolute() or ".." in value.parts or "\0" in str(value):
+        raise ValueError("Use an absolute operator path without traversal")
+
+    return value
+
+
+def fixed_executable(value: tuple[str, ...]) -> tuple[str, ...]:
+    if not Path(value[0]).is_absolute() or any("\0" in item for item in value):
+        raise ValueError("Use an absolute trusted task executable")
+
+    return value
+
+
+TaskCommand = Annotated[tuple[str, ...], Field(min_length=1), AfterValidator(fixed_executable)]
 
 
 class ForgejoSourceSettings(BaseModel):
@@ -20,7 +47,7 @@ class ForgejoExecutionSettings(BaseModel):
         frozenset[Annotated[int, Field(strict=True, gt=0)]], Field(min_length=1)
     ]
     storage: Path
-    command: Annotated[tuple[str, ...], Field(min_length=1)]
+    command: TaskCommand
     exclusive_packet_namespace: Annotated[bool, Field(strict=True)] = False
 
     @field_validator("storage")
@@ -31,13 +58,14 @@ class ForgejoExecutionSettings(BaseModel):
 
         return value
 
-    @field_validator("command")
-    @classmethod
-    def fixed_executable(cls, value: tuple[str, ...]) -> tuple[str, ...]:
-        if not Path(value[0]).is_absolute() or any("\0" in item for item in value):
-            raise ValueError("Use an absolute trusted task executable")
 
-        return value
+class LocalDevContainerSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    execution_id: ExecutionId
+    cli: Annotated[Path, AfterValidator(absolute_path)]
+    podman: Annotated[Path, AfterValidator(absolute_path)]
+    config: Annotated[Path, AfterValidator(absolute_path)]
+    command: TaskCommand
 
 
 class ForgejoDispatchSettings(BaseModel):
@@ -49,9 +77,20 @@ class ForgejoDispatchSettings(BaseModel):
     dispatch_label: Annotated[int, Field(strict=True, gt=0)]
     worker_description: Annotated[str, Field(min_length=1, max_length=2048)]
     sources: tuple[ForgejoSourceSettings, ...]
-    host_vm: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,128}$")] = "host-vm"
+    host_vm: ExecutionId = "host-vm"
     git_username: Annotated[str, Field(pattern=r"^[A-Za-z0-9_.-]+$")] | None = None
     execution: ForgejoExecutionSettings | None = None
+    local_dev_container: LocalDevContainerSettings | None = None
+
+    @model_validator(mode="after")
+    def unique_execution_ids(self) -> Self:
+        if (
+            self.local_dev_container is not None
+            and self.local_dev_container.execution_id == self.host_vm
+        ):
+            raise ValueError("Execution IDs must be unique")
+
+        return self
 
     @field_validator("base_url")
     @classmethod

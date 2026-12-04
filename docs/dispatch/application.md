@@ -2,9 +2,9 @@
 
 Use Dispatch over MCP stdio to submit fixed instructions at an exact source
 commit and inspect task state and outputs. A separate installed supervisor
-handles authorized Forgejo Actions deliveries and runs the configured Host/VM
-worker without a container engine. It returns commits and a result packet
-independently.
+handles authorized Forgejo Actions deliveries. It runs the configured Host/VM
+worker by default, with no container engine required, or can enter a configured
+local Podman Dev Container. It returns commits and a result packet independently.
 
 ## Run over stdio
 
@@ -54,12 +54,13 @@ Create the permitted source repositories, issue repository, and dispatch label
 in Forgejo before use. Use an HTTPS Forgejo URL (loopback HTTP is allowed for
 controlled tests). Grant the token read access to permitted source commits and
 permission to read, create, and label issues in the dispatch repository. The
-label requests dispatch. Callers select a configured source ID, not a URL or worker.
+label requests dispatch. Callers select a configured source ID and may select
+an enabled execution ID. They cannot supply a URL, path, image, command, or credential.
 Use the same `host_vm` identifier for intake and the supervisor. The default is
 `host-vm`. Change the identifier when rebinding to a different execution
 destination; a queued assignment will not run against a different identifier.
 
-Intake stores the accepted source, instructions, Host/VM identifier, and
+Intake stores the accepted source, instructions, execution choice, and
 authorized result ref privately. It publishes the exact frozen input document
 to `dispatch-input/<assignment-id>/input.json` in the dispatch owner's Generic
 Package Registry before requesting dispatch. The intake token needs package
@@ -137,14 +138,87 @@ a short grace period before forcing shutdown. That cleanup does not attest to
 the stop of a worker outside the group, so Dispatch withholds collection.
 Redelivery cannot launch the same issue again.
 
+## Enable a local Podman Dev Container choice
+
+Keep the Host/VM settings above. Add this top-level object to the Dispatch
+settings used for intake and supervision:
+
+```json
+{
+  "local_dev_container": {
+    "execution_id": "local-podman",
+    "cli": "/usr/local/bin/devcontainer",
+    "podman": "/usr/bin/podman",
+    "config": "/operator/devcontainer.json",
+    "command": ["/opt/dispatch/develop"]
+  }
+}
+```
+
+Use a distinct execution ID. Remove the object to disable the choice; give
+a different ID to a replacement workspace or entrypoint so previously queued
+work cannot use it. Intake needs the settings but does not contact the engine.
+The installed `honeyforge-dispatch-actions` supervisor checks for the configured
+tools and local rootless Podman before claiming a selected container attempt.
+Neither intake nor the supervisor substitutes Host/VM for an unavailable choice.
+
+On the trusted runner, install the Dev Container CLI with Node on its command
+path and configure local rootless Podman for the supervisor user. Keep the
+config, CLI, and preloaded worker image under operator control, outside the
+task checkout and spool. The CLI receives the attempt checkout as its workspace
+and this external config explicitly. Use a trusted image with a nonroot task
+user that can write to the checkout, home and packet binds through the
+rootless user namespace. Do not use source-controlled lifecycle hooks, Features,
+or external mounts. Disable automatic vendor/subscription mounts for this
+runner's Podman environment before enabling the choice.
+
+Example `/operator/devcontainer.json` for a preloaded worker image:
+
+```json
+{
+  "image": "localhost/dispatch-worker:local",
+  "workspaceFolder": "/workspaces/task",
+  "workspaceMount": "type=bind,source=${localWorkspaceFolder},target=/workspaces/task",
+  "containerUser": "nonroot",
+  "remoteUser": "nonroot",
+  "overrideCommand": true,
+  "updateRemoteUserUID": false,
+  "userEnvProbe": "none",
+  "runArgs": ["--userns=keep-id", "--security-opt=no-new-privileges", "--restart=no"],
+  "mounts": [
+    "type=bind,source=${localWorkspaceFolder}/../instructions,target=/run/dispatch/instructions,readonly",
+    "type=bind,source=${localWorkspaceFolder}/../packet,target=/run/dispatch/packet",
+    "type=bind,source=${localWorkspaceFolder}/../home,target=/run/dispatch/home"
+  ]
+}
+```
+
+Install the fixed Develop entrypoint at the configured absolute **container**
+path. It receives the same `--checkout`, `--instructions` and `--packet`
+interface as Host/VM, with container paths and the attempt home as `HOME`.
+It uses the same `0`/`10` convention and must write and commit outputs before
+returning. The supervisor uses `devcontainer up` then `devcontainer exec` for
+the exact owned container ID. It verifies the actual Podman OCI mount plan
+before entry and observes that same ID stopped before collecting any outputs.
+Do not mount a runtime socket, the settings, credentials, the spool, the
+database, or other attempts. Do not configure restart policies, privilege,
+host namespaces, or mount propagation back to the host.
+
+If launch or entry fails, inspect the attempt rather than resubmitting it.
+A launch that does not reach entry cannot publish outputs; a stopped entry
+error is failed, and unconfirmed stop withholds collection and retention.
+Keep stopped containers out of service. Remove them by exact ID under the
+operator's container lifecycle policy; Dispatch does not prune containers.
+
 ## Interpret observations
 
 Discover the schemas and descriptions using MCP tool listing:
 
-- `get_dispatch_options` lists permitted sources and describes the configured
-  worker. Pass `next_cursor` unchanged to continue; restart discovery if the
-  cursor is rejected.
-- `submit_assignment` takes a source ID, full commit ID, and fixed instructions.
+- `get_dispatch_options` lists permitted sources, configured `executions`,
+  and `default_execution_id`. Pass `next_cursor` unchanged to continue; restart
+  discovery if the cursor is rejected.
+- `submit_assignment` takes a source ID, full commit ID, fixed instructions, and
+  optionally a discovered `execution_id`. Omission selects Host/VM.
   `submitted` confirms issue creation and the dispatch request, not worker start.
   `partial` means the issue is known but input publication or dispatch is
   unconfirmed; `unknown` means issue creation is uncertain; `rejected` means no

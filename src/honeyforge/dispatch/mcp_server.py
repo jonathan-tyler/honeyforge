@@ -20,6 +20,7 @@ from ..components.assignments import (
     ResultView,
     SubmissionOutcome,
 )
+from ..components.executions import ExecutionId
 from .composition import create_components
 
 
@@ -35,8 +36,8 @@ def create_mcp_server(component: AssignmentsComponent) -> FastMCP:
 
     @server.tool(output_schema=DispatchOptions.model_json_schema(), annotations=read_annotations)
     def get_dispatch_options(cursor: Cursor | None = None) -> dict[str, object]:
-        """List permitted operator-configured personal Forgejo source copies and one
-        fixed trusted worker. No arbitrary URLs or worker overrides. Pages contain at
+        """List permitted personal Forgejo source copies, enabled operator-configured
+        execution IDs, and the default execution ID. Pages contain at
         most 50 sources. Pass next_cursor unchanged; altered, expired, restarted or
         wrong-snapshot cursors fail. Read-only; never launches or repairs anything.
         """
@@ -53,6 +54,7 @@ def create_mcp_server(component: AssignmentsComponent) -> FastMCP:
         source_id: Annotated[str, Field(min_length=1, max_length=128)],
         source_commit: CommitId,
         instructions: Annotated[str, Field(min_length=1, max_length=65536)],
+        execution_id: ExecutionId | None = None,
     ) -> dict[str, object]:
         """Submit fixed UTF-8 instructions (at most 64 KiB) at a complete immutable
         commit from a permitted source. Preserves original instructions independently
@@ -63,13 +65,15 @@ def create_mcp_server(component: AssignmentsComponent) -> FastMCP:
         is uncertain; rejected means no issue-create write was attempted. No write
         retries, idempotency key or deduplication: deliberate later
         submission may duplicate work. Inspect known identity instead of resubmitting.
-        No credential, image, command, environment or worker overrides are accepted.
+        Omit execution_id for the operator's Host/VM default, or select a discovered
+        execution ID. Paths, credentials, images, commands and environment are operator-only.
         """
         try:
             submission = AssignmentSubmission(
                 source_id=source_id,
                 source_commit=source_commit,
                 instructions=instructions,
+                execution_id=execution_id,
             )
         except ValidationError:
             return SubmissionOutcome(

@@ -60,7 +60,7 @@ class SqliteAssignmentRecords:
         with self._connection() as connection:
             connection.execute(
                 "INSERT INTO assignments (assignment_id, submission_json) VALUES (?, ?)",
-                (record.assignment_id, record.submission.model_dump_json()),
+                (record.assignment_id, record.submission.model_dump_json(exclude_none=True)),
             )
 
             if record.source_repository is not None and record.dispatch_namespace is not None:

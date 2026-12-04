@@ -6,7 +6,7 @@ import secrets
 import time
 from dataclasses import dataclass
 
-from .assignment_contracts import DispatchOptions, SourceOption
+from .assignment_contracts import DispatchOptions, ExecutionOption, SourceOption
 
 
 @dataclass(frozen=True)
@@ -17,18 +17,35 @@ class PermittedSource:
 
 
 class SourceCatalog:
-    def __init__(self, sources: tuple[PermittedSource, ...], worker_description: str) -> None:
+    def __init__(
+        self,
+        sources: tuple[PermittedSource, ...],
+        worker_description: str,
+        host_vm: str,
+        local_dev_container_id: str | None,
+    ) -> None:
         self.sources = {source.source_id: source for source in sources}
         self._options = [
             SourceOption(source_id=source.source_id, description=source.description)
             for source in sorted(sources, key=lambda source: source.source_id)
         ]
 
+        self._host_vm = host_vm
+        self._executions = {host_vm: ExecutionOption(execution_id=host_vm, kind="host-vm")}
+
+        if local_dev_container_id is not None:
+            self._executions[local_dev_container_id] = ExecutionOption(
+                execution_id=local_dev_container_id, kind="local-podman-dev-container"
+            )
+
         self._worker_description = worker_description
         self._key = secrets.token_bytes(32)
         self._snapshot = hashlib.sha256(
             json.dumps([option.model_dump() for option in self._options], sort_keys=True).encode()
         ).hexdigest()
+
+    def execution(self, execution_id: str | None) -> ExecutionOption | None:
+        return self._executions.get(self._host_vm if execution_id is None else execution_id)
 
     def page(self, cursor: str | None) -> DispatchOptions:
         offset = 0
@@ -70,5 +87,7 @@ class SourceCatalog:
         return DispatchOptions(
             sources=self._options[offset : offset + 50],
             worker_description=self._worker_description,
+            executions=list(self._executions.values()),
+            default_execution_id=self._host_vm,
             next_cursor=next_cursor,
         )

@@ -11,6 +11,7 @@ from ..components.assignments.assignments_component_factories import (
 from ..components.executions import ExecutionsComponent
 from ..components.executions.executions_component_factories import (
     ForgejoWorker,
+    LocalDevContainer,
     create_forgejo_executions_component,
 )
 from .configuration import ForgejoDispatchSettings
@@ -25,9 +26,20 @@ def create_components(
         raise ValueError("Dispatch configuration is invalid or unreadable") from None
 
     runtime = settings.execution
+    local = settings.local_dev_container
     token = settings.token.get_secret_value()
     worker = (
-        ForgejoWorker(runtime.storage, runtime.command, runtime.authorized_actors)
+        ForgejoWorker(
+            runtime.storage,
+            runtime.command,
+            runtime.authorized_actors,
+            settings.host_vm,
+            LocalDevContainer(
+                local.execution_id, local.cli, local.podman, local.config, local.command
+            )
+            if local is not None
+            else None,
+        )
         if runtime is not None
         else None
     )
@@ -55,6 +67,7 @@ def create_components(
         dispatch_label=settings.dispatch_label,
         worker_description=settings.worker_description,
         host_vm=settings.host_vm,
+        local_dev_container_id=local.execution_id if local is not None else None,
         sources=tuple(
             AssignmentSource(source.source_id, source.description, source.repository)
             for source in settings.sources

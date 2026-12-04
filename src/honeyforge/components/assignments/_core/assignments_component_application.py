@@ -15,6 +15,7 @@ from .assignment_contracts import (
     AssignmentResult,
     AssignmentSubmission,
     DispatchOptions,
+    ExecutionOption,
     ResultView,
     SubmissionOutcome,
 )
@@ -30,14 +31,12 @@ class AssignmentsComponentApplication:
         records: AssignmentRecords,
         forgejo: ForgejoSubmission,
         dispatch_namespace: str,
-        host_vm: str,
         executions: ExecutionsComponent,
     ) -> None:
         self._catalog = catalog
         self._records = records
         self._forgejo = forgejo
         self._dispatch_namespace = dispatch_namespace
-        self._host_vm = host_vm
         self._executions = executions
 
     def get_dispatch_options(self, cursor: str | None = None) -> DispatchOptions:
@@ -45,9 +44,13 @@ class AssignmentsComponentApplication:
 
     def submit_assignment(self, submission: AssignmentSubmission) -> SubmissionOutcome:
         source = self._catalog.sources.get(submission.source_id)
+        execution = self._catalog.execution(submission.execution_id)
 
         if source is None:
             return SubmissionOutcome(outcome="rejected", message="Source is not permitted")
+
+        if execution is None:
+            return SubmissionOutcome(outcome="rejected", message="Execution choice is not enabled")
 
         try:
             exists = self._forgejo.source_exists(source.repository, submission.source_commit)
@@ -92,7 +95,7 @@ class AssignmentsComponentApplication:
                 submission.source_commit,
             )
 
-            frozen_input = self._freeze(target, submission.instructions)
+            frozen_input = self._freeze(target, submission.instructions, execution)
             self._records.bind_issue(record.assignment_id, issue_number, frozen_input)
 
             if not self._forgejo.publish_input(record.assignment_id, frozen_input):
@@ -125,10 +128,20 @@ class AssignmentsComponentApplication:
             message="Issue known; dispatch unconfirmed. No retry was made.",
         )
 
-    def _freeze(self, target: ExecutionTarget, instructions: str) -> bytes:
+    def _freeze(
+        self, target: ExecutionTarget, instructions: str, execution: ExecutionOption
+    ) -> bytes:
+        # Keep queued Host/VM inputs byte-identical across an upgrade.
+        route: dict[str, object]
+
+        if execution.kind == "host-vm":
+            route = {"format": 1, "host_vm": execution.execution_id}
+        else:
+            route = {"format": 2, "execution": execution.model_dump()}
+
         return json.dumps(
             {
-                "format": 1,
+                **route,
                 "assignment_id": target.assignment_id,
                 "dispatch_namespace": self._dispatch_namespace,
                 "issue_number": target.issue_number,
@@ -136,7 +149,6 @@ class AssignmentsComponentApplication:
                 "source_id": target.source_id,
                 "source_commit": target.source_commit,
                 "instructions": instructions,
-                "host_vm": self._host_vm,
                 "result_repository": target.repository,
                 "result_ref": target.result_ref,
             },
@@ -184,25 +196,32 @@ class AssignmentsComponentApplication:
 
         target = self._target(record)
         source = self._catalog.sources.get(record.submission.source_id)
+        execution = self._catalog.execution(record.submission.execution_id)
 
-        if target is None or source is None or source.repository != target.repository:
+        if (
+            execution is None
+            or target is None
+            or source is None
+            or source.repository != target.repository
+        ):
             return None
 
         if not self._forgejo.dispatch_requested(issue_number):
             return None
 
         instructions = record.submission.instructions
+        expected_input = self._freeze(target, instructions, execution)
 
         def confirm_input() -> bool:
             frozen_input = record.frozen_input
             return (
                 record.input_confirmed
                 and frozen_input is not None
-                and frozen_input == self._freeze(target, instructions)
+                and frozen_input == expected_input
                 and self._forgejo.input_matches(record.assignment_id, frozen_input)
             )
 
-        return ExecutionWork(target, instructions, confirm_input)
+        return ExecutionWork(target, instructions, confirm_input, execution.execution_id)
 
     def claimed_target(self, assignment_id: str, issue_number: int) -> ExecutionTarget | None:
         record = self._records.for_claim(assignment_id, issue_number, self._dispatch_namespace)

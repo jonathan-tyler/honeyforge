@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 CommitId = Annotated[str, Field(pattern=r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")]
 AssignmentId = Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")]
+ExecutionId = Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,128}$")]
 ResultView = Literal["summary", "report", "files"]
 TaskState = Literal["waiting", "running", "finished", "failed", "unknown"]
 PublicationStatus = Literal["not_ready", "available", "missing", "expired", "unknown"]
@@ -77,6 +78,7 @@ class ExecutionWork:
     target: ExecutionTarget
     instructions: str
     confirm_input: Callable[[], bool]
+    execution_id: str
 
 
 @dataclass(frozen=True)

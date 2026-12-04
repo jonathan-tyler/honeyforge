@@ -3,11 +3,12 @@ from pathlib import Path
 
 import httpx
 
-from ._core.execute import AssignmentSupervisor, ExecutionPolicy
+from ._core.execute import AssignmentSupervisor, ExecutionPolicy, WorkerProcess
 from ._core.executions_component_application import ExecutionsComponentApplication
 from ._core.result_readback import ResultReadback
 from ._core.retention import AssignmentRetention
 from ._infrastructure.clock import wall_time
+from ._infrastructure.dev_container_worker import DevContainerWorker
 from ._infrastructure.forgejo_results import ForgejoResults
 from ._infrastructure.git_results import ForgejoGit
 from ._infrastructure.host_vm_worker import HostVmWorker
@@ -18,10 +19,21 @@ from .executions_component import ExecutionsComponent
 
 
 @dataclass(frozen=True)
+class LocalDevContainer:
+    execution_id: str
+    cli: Path
+    podman: Path
+    config: Path
+    command: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class ForgejoWorker:
     storage: Path
     command: tuple[str, ...]
     authorized_actors: frozenset[int]
+    host_vm: str
+    local_dev_container: LocalDevContainer | None
 
 
 def create_forgejo_executions_component(
@@ -68,11 +80,19 @@ def create_forgejo_executions_component(
     retention = None
 
     if worker is not None and git is not None:
+        workers: dict[str, WorkerProcess] = {worker.host_vm: HostVmWorker(worker.command)}
+        dev_container = worker.local_dev_container
+
+        if dev_container is not None:
+            workers[dev_container.execution_id] = DevContainerWorker(
+                dev_container.cli, dev_container.podman, dev_container.config, dev_container.command
+            )
+
         execution = AssignmentSupervisor(
             records,
             ExecutionPolicy(dispatch_repository, worker.authorized_actors, dispatch_label),
             GitTaskWorkspace(worker.storage, git),
-            HostVmWorker(worker.command),
+            workers,
             publication,
             wall_time,
         )

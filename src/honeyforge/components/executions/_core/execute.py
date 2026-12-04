@@ -1,4 +1,4 @@
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -28,6 +28,7 @@ PACKET_FILE_LIMIT = 256
 class TaskStop:
     succeeded: bool
     confirmed: bool
+    collectable: bool = True
 
 
 @dataclass(frozen=True)
@@ -39,6 +40,8 @@ class WorkerWorkspace:
 
 
 class WorkerProcess(Protocol):
+    def available(self) -> bool: ...
+
     def run(
         self, workspace: WorkerWorkspace, timeout: int, on_started: Callable[[], None]
     ) -> TaskStop: ...
@@ -104,14 +107,14 @@ class AssignmentSupervisor:
         records: AttemptRecords,
         policy: ExecutionPolicy,
         workspace: TaskWorkspace,
-        worker: WorkerProcess,
+        workers: Mapping[str, WorkerProcess],
         publication: ResultPublication,
         clock: Callable[[], float],
     ) -> None:
         self._records = records
         self._policy = policy
         self._workspace = workspace
-        self._worker = worker
+        self._workers = workers
         self._publication = publication
         self._clock = clock
 
@@ -139,7 +142,9 @@ class AssignmentSupervisor:
 
             return "already_claimed"
 
-        if not work.confirm_input():
+        worker = self._workers.get(work.execution_id)
+
+        if worker is None or not worker.available() or not work.confirm_input():
             return "ignored"
 
         attempt = Attempt(
@@ -152,10 +157,10 @@ class AssignmentSupervisor:
         if not self._records.claim(attempt):
             return "already_claimed"
 
-        self._execute(attempt, work)
+        self._execute(attempt, work, worker)
         return "handled"
 
-    def _execute(self, attempt: Attempt, work: ExecutionWork) -> None:
+    def _execute(self, attempt: Attempt, work: ExecutionWork, worker: WorkerProcess) -> None:
         inputs = work.target
 
         try:
@@ -184,16 +189,24 @@ class AssignmentSupervisor:
             attempt = attempt.model_copy(update=dict(state="running", started_at=self._clock()))
             self._records.save_attempt(attempt)
 
-        stop = self._worker.run(workspace, TASK_TIMEOUT_SECONDS, record_start)
+        stop = worker.run(workspace, TASK_TIMEOUT_SECONDS, record_start)
         stopped_at = self._clock() if stop.confirmed else None
         state: TaskState = (
             ("finished" if stop.succeeded else "failed") if stop.confirmed else "unknown"
         )
+        skip_publication = stop.confirmed and not stop.collectable
 
-        attempt = attempt.model_copy(update=dict(state=state, stopped_at=stopped_at))
+        attempt = attempt.model_copy(
+            update=dict(
+                state=state,
+                stopped_at=stopped_at,
+                collected=skip_publication,
+                publication_finished=skip_publication,
+            )
+        )
         self._records.save_attempt(attempt)
 
-        if not stop.confirmed:
+        if not stop.confirmed or not stop.collectable:
             return
 
         self._collect_and_publish(attempt, inputs)

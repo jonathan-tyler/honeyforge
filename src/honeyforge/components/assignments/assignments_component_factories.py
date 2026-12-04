@@ -29,6 +29,7 @@ def create_forgejo_assignments_component(
     dispatch_label: int,
     worker_description: str,
     host_vm: str,
+    local_dev_container_id: str | None,
     sources: tuple[AssignmentSource, ...],
 ) -> AssignmentsComponent:
     catalog = SourceCatalog(
@@ -37,11 +38,13 @@ def create_forgejo_assignments_component(
             for source in sources
         ),
         worker_description,
+        host_vm,
+        local_dev_container_id,
     )
 
     records = SqliteAssignmentRecords(database)
     forgejo = ForgejoAssignmentGateway(client, origin, token, dispatch_repository, dispatch_label)
 
     return AssignmentsComponentApplication(
-        catalog, records, forgejo, f"{origin}/{dispatch_repository}", host_vm, executions
+        catalog, records, forgejo, f"{origin}/{dispatch_repository}", executions
     )

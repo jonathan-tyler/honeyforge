@@ -45,11 +45,14 @@ required for this layout.
 
 ## Execution and readback
 
-The supervisor stages the workspace and pinned checkout. Its Host/VM adapter
-starts, observes, and requests stop of the fixed trusted launcher without
-passing publication credentials. Only a confirmed stop permits the supervisor
-to check result ancestry in a separate private Git repository and collect
-bounded packets without following symlinks. Publication of the source ref and
+The supervisor stages the workspace and pinned checkout after validating the
+frozen execution choice. Its Host/VM adapter invokes the fixed trusted launcher.
+Its local Dev Container adapter restricts entry to the owned Podman container
+and maps only the attempt checkout, instructions, packet and home. Neither
+adapter receives publication credentials. Only an eligible result with confirmed
+stop permits the supervisor to check result ancestry in a separate private Git
+repository and collect bounded packets without following symlinks.
+Publication of the source ref and
 Forgejo Generic Package is independent. MCP confirms the exact published
 head and packet digest before reporting availability; known receipts can remain
 visible when availability changes. Reads never write or repair publication state.

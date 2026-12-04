@@ -16,8 +16,11 @@ SQLite. The Actions tests run the installed command against a loopback Forgejo
 substitute, disposable Git repositories, and a deterministic task. Retention
 checks advance a controlled clock and observe the actual spool, refs, package
 requests, and claim behavior. The synthetic isolation case uses Linux Landlock
-ABI 6 or later to check real access through an isolated test launcher. These
-checks do not establish live Forgejo or Runner compatibility or validate a
+ABI 6 or later to check real access through an isolated Host/VM test launcher.
+The local Dev Container tests use executable Dev Container CLI and Podman
+substitutes to exercise configured selection, attempted mounts, entry, and stop
+observations. They do not exercise Podman's actual mounts, entry or shutdown.
+Neither suite establishes live Forgejo or Runner compatibility or validates a
 production launcher.
 
 ## Verify the regular install

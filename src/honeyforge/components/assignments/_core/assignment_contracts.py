@@ -6,6 +6,7 @@ from ...executions import (
     CommitId as CommitId,
 )
 from ...executions import (
+    ExecutionId,
     PacketAvailability,
     PacketFile,
     SourceAvailability,
@@ -28,9 +29,16 @@ class SourceOption(AssignmentModel):
     description: str
 
 
+class ExecutionOption(AssignmentModel):
+    execution_id: ExecutionId
+    kind: Literal["host-vm", "local-podman-dev-container"]
+
+
 class DispatchOptions(AssignmentModel):
     sources: list[SourceOption]
     worker_description: str
+    executions: list[ExecutionOption]
+    default_execution_id: ExecutionId
     next_cursor: str | None = None
 
 
@@ -38,6 +46,7 @@ class AssignmentSubmission(AssignmentModel):
     source_id: Annotated[str, Field(min_length=1, max_length=128)]
     source_commit: CommitId
     instructions: Annotated[str, Field(min_length=1, max_length=65536)]
+    execution_id: ExecutionId | None = None
 
     @field_validator("instructions")
     @classmethod
