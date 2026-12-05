@@ -12,10 +12,15 @@ import pytest
 from podman_model import CONTAINERS
 
 FIXTURE = Path(__file__).resolve().parents[1]
+OWNED_TEARDOWN_IDS = {
+    "container": [digit * 64 for digit in "12345"],
+    "network": [digit * 64 for digit in "ab"],
+}
+UNRELATED_TEARDOWN_IDS = {"container": "6" * 64, "network": "c" * 64}
 
 
 def run_proof(
-    tmp_path: Path, fault: str = ""
+    tmp_path: Path, fault: str = "", *, allow_retained_resources: bool = False
 ) -> tuple[subprocess.CompletedProcess[str], list[list[str]]]:
     commands = tmp_path / "bin"
     commands.mkdir()
@@ -68,8 +73,8 @@ def run_proof(
     engine_options = {"--remote=false", "--default-mounts-file=/dev/null"}
     trace = [[arg for arg in call if arg not in {*engine_options, ""}] for call in raw_calls]
 
-    # Even on refusal, only the fake command directory and trace survive.
-    assert {item.name for item in tmp_path.iterdir()} <= {"bin", "calls.jsonl"}
+    if not allow_retained_resources:
+        assert {item.name for item in tmp_path.iterdir()} <= {"bin", "calls.jsonl"}
 
     for raw_call, call in zip(raw_calls, trace, strict=True):
         if call[0] in {"create", "start", "run"} or call[:2] == ["container", "init"]:
@@ -220,3 +225,78 @@ def test_dependency_is_refused_before_init(tmp_path: Path, role: str) -> None:
     )
     assert ["container", "init", CONTAINERS[role]] not in trace
     assert len(start_calls(trace)) == (1 if role == "probe" else 0)
+
+
+def seed_unrelated_resources(state: Path) -> None:
+    # Use the same label key with a different value to catch key-only matching too.
+    labels = json.dumps({"io.honeyforge.agentgateway.proof": "another-proof-run"})
+    container = state / UNRELATED_TEARDOWN_IDS["container"]
+    network = state / UNRELATED_TEARDOWN_IDS["network"]
+
+    container.mkdir()
+    _ = (container / "labels.json").write_text(labels)
+    _ = network.write_text(labels)
+
+
+def teardown_observation(
+    state: Path, trace: list[list[str]], kind: str
+) -> tuple[list[str], list[str]]:
+    prefix = ["rm", "--force"] if kind == "container" else ["network", "rm"]
+    removed = sorted(call[-1] for call in trace if call[:-1] == prefix)
+    harness_entries = {"bin", "calls.jsonl", "probe-readback"}
+    retained = sorted(
+        item.name
+        for item in state.iterdir()
+        if item.name not in harness_entries and item.is_dir() == (kind == "container")
+    )
+
+    return removed, retained
+
+
+def assert_exact_teardown(state: Path, trace: list[list[str]], kind: str) -> None:
+    assert teardown_observation(state, trace, kind) == (
+        OWNED_TEARDOWN_IDS[kind],
+        [UNRELATED_TEARDOWN_IDS[kind]],
+    ), f"{kind} teardown did not remove exactly the run-owned IDs"
+
+
+@pytest.mark.parametrize(
+    ("fault", "exit_code"),
+    [
+        ("", 0),
+        ("gateway:missing-oci", 1),
+        ("probe:missing-oci", 1),
+        ("probe:exit-nonzero", 23),
+        ("probe:unfinished", 1),
+    ],
+    ids=["success", "service-guard", "probe-guard", "attach-failure", "probe-not-terminal"],
+)
+def test_teardown_removes_only_owned_ids(tmp_path: Path, fault: str, exit_code: int) -> None:
+    seed_unrelated_resources(tmp_path)
+
+    result, trace = run_proof(tmp_path, fault, allow_retained_resources=True)
+
+    assert result.returncode == exit_code, result.stderr
+
+    for kind in OWNED_TEARDOWN_IDS:
+        assert_exact_teardown(tmp_path, trace, kind)
+
+
+@pytest.mark.parametrize("kind", ["container", "network"])
+def test_teardown_oracle_rejects_ineffective_owner_filter(tmp_path: Path, kind: str) -> None:
+    seed_unrelated_resources(tmp_path)
+
+    result, trace = run_proof(tmp_path, f"cleanup:{kind}", allow_retained_resources=True)
+
+    # The runner still succeeds: the only fault is loss of ownership discrimination.
+    assert result.returncode == 0, result.stderr
+    assert teardown_observation(tmp_path, trace, kind) == (
+        sorted([*OWNED_TEARDOWN_IDS[kind], UNRELATED_TEARDOWN_IDS[kind]]),
+        [],
+    )
+
+    with pytest.raises(AssertionError, match=f"{kind} teardown did not remove exactly"):
+        assert_exact_teardown(tmp_path, trace, kind)
+
+    other = "network" if kind == "container" else "container"
+    assert_exact_teardown(tmp_path, trace, other)

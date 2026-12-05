@@ -6,6 +6,7 @@ import os
 import shutil
 import sys
 from pathlib import Path
+from typing import cast
 
 OWNER = "io.honeyforge.agentgateway.proof"
 ROLE = "com.docker.compose.service"
@@ -137,18 +138,55 @@ def initialized_bindings(
     }
 
 
+def read_labels(file: Path) -> dict[str, str]:
+    # Only this model and the fixture's seeded resources write these label objects.
+    return cast("dict[str, str]", json.loads(file.read_text()))
+
+
+def matches_label(labels: dict[str, str], expression: str) -> bool:
+    key, equals, value = expression.partition("=")
+
+    return labels.get(key) == value if equals else key in labels
+
+
+def listed_ids(args: list[str], label_files: dict[str, Path], *, unscoped: bool) -> list[str]:
+    filters = [
+        args[index + 1] if arg in {"--filter", "-f"} else arg.removeprefix("--filter=")
+        for index, arg in enumerate(args)
+        if arg in {"--filter", "-f"} or arg.startswith("--filter=")
+    ]
+
+    assert all(expr.startswith("label=") for expr in filters), filters
+    expressions = [expr.removeprefix("label=") for expr in filters]
+
+    return [
+        resource_id
+        for resource_id, file in sorted(label_files.items())
+        if unscoped or all(matches_label(read_labels(file), expr) for expr in expressions)
+    ]
+
+
 def model_network(
-    args: list[str], state: Path, project: str, network_names: dict[str, str], fault: str
+    args: list[str],
+    state: Path,
+    project: str,
+    network_names: dict[str, str],
+    fault: str,
+    *,
+    unscoped: bool,
 ) -> int:
     action = args[0]
-    ids = list(network_names.values())
 
     if action == "create":
         assert "--internal" in args and f"{OWNER}={project}" in args
-        (state / network_names[args[-1]]).touch()
+        _ = (state / network_names[args[-1]]).write_text(json.dumps({OWNER: project}))
 
     if action == "ls":
-        print("\n".join(network_id for network_id in ids if (state / network_id).exists()))
+        label_files = {
+            item.name: item for item in state.iterdir() if len(item.name) == 64 and item.is_file()
+        }
+
+        print("\n".join(listed_ids(args, label_files, unscoped=unscoped)))
 
     if action == "inspect":
         print(
@@ -159,7 +197,7 @@ def model_network(
                         "name": name,
                         "internal": fault != "nonprivate" or not name.endswith("_routes"),
                         "driver": "bridge",
-                        "labels": {OWNER: project},
+                        "labels": read_labels(state / network_id),
                     }
                     for name, network_id in network_names.items()
                     if network_id in args[1:] and (state / network_id).exists()
@@ -184,6 +222,9 @@ def main() -> int:
     fault_service, _, fault = os.environ["MODEL_FAULT"].partition(":")
     names = {f"{project}_{role}_1": container_id for role, container_id in CONTAINERS.items()}
     network_names = {f"{project}_{role}": network_id for role, network_id in NETWORKS.items()}
+    probe_readback = state / "probe-readback"
+    # Negative controls leave preflight and both before-start inventory checks intact.
+    cleanup_fault = fault if fault_service == "cleanup" and probe_readback.exists() else ""
 
     with (state / "calls.jsonl").open("a") as log:
         _ = log.write(json.dumps(raw_args) + "\n")
@@ -194,7 +235,9 @@ def main() -> int:
         case ["ps", *_] if "json" in args:
             print("[]")
         case ["ps", *_]:
-            print("\n".join(key for key in CONTAINERS.values() if (state / key).exists()))
+            label_files = {file.parent.name: file for file in state.glob("*/labels.json")}
+
+            print("\n".join(listed_ids(args, label_files, unscoped=cleanup_fault == "container")))
         case ["network", *network_args]:
             issue = fault if fault_service == "network" else ""
 
@@ -202,13 +245,24 @@ def main() -> int:
                 target = network_args[-1]
                 return int(not (state / network_names.get(target, target)).exists())
 
-            return model_network(network_args, state, project, network_names, issue)
+            return model_network(
+                network_args,
+                state,
+                project,
+                network_names,
+                issue,
+                unscoped=cleanup_fault == "network",
+            )
         case ["container", "exists", target]:
             return int(not (state / names.get(target, target)).exists())
         case ["create", *_]:
             name = next(arg.removeprefix("--name=") for arg in args if arg.startswith("--name="))
             assert f"{OWNER}={project}" in args
-            (state / names[name]).mkdir()
+
+            container = state / names[name]
+
+            container.mkdir()
+            _ = (container / "labels.json").write_text(json.dumps({OWNER: project}))
         case [
             "container",
             "inspect",
@@ -224,6 +278,10 @@ def main() -> int:
                 "reported-nonzero": "exited 23",
             }.get(fault, "exited 0")
             reported_id = "f" * 64 if fault == "wrong-terminal-id" else container_id
+
+            if fault_service == "cleanup":
+                probe_readback.touch()
+
             print(reported_id, terminal)
         case ["container", "init", container_id]:
             assert (state / container_id).is_dir()
@@ -241,7 +299,9 @@ def main() -> int:
                 "Pod": "",
                 "Dependencies": ["f" * 64] if issue == "dependency" else [],
                 "HostConfig": {"PortBindings": {}},
-                "Config": {"Labels": {OWNER: project, ROLE: service}},
+                "Config": {
+                    "Labels": {**read_labels(state / container_id / "labels.json"), ROLE: service}
+                },
             }
 
             if subject == container_id:
