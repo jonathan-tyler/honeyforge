@@ -35,10 +35,6 @@ services:
   app-probe:
     <<: *probe
     network_mode: service:application-network
-  host-target:
-    <<: *probe
-    network_mode: host
-    command: [listen, "${DURABLE_MEMORY_CHECK_HOST_IP:-127.0.0.1}", "18081"]
   peer-target:
     <<: *probe
     command: [listen, "198.18.21.2", "18081"]

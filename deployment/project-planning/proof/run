@@ -45,16 +45,20 @@ verify_ingress() {
   require_denial peer-probe tcp 192.0.2.2 8080
   require_denial peer-probe tcp 192.0.2.6 5432
 
-  one_shot peer-probe echo tcp "$check_host" 18081 ingress-control </dev/null
-  require_denial peer-probe tcp "$check_host" "$port"
   addresses=$(ip -o -4 address show scope global | awk '{sub(/\/.*/, "", $4); print $4}') || return
   ipv6=$(ip -o -6 address show | awk '$4 ~ /^::1\// || /scope global/ {sub(/\/.*/, "", $4); print $4}') || return
+  [[ -n $addresses ]] || die 'Expected a host non-loopback IPv4 address for ingress observations.'
+
+  while IFS= read -r address; do
+    require_denial host-probe tcp "$address" "$port"
+    require_denial peer-probe tcp "$address" "$port"
+  done <<<"$addresses"
 
   while IFS= read -r address; do
     if [[ -n $address ]]; then
       require_denial host-probe tcp "$address" "$port"
     fi
-  done <<<"$addresses"$'\n'"$ipv6"
+  done <<<"$ipv6"
 
   wait_for_ui
   printf 'Exact host loopback publication and positive control verified.\n'
@@ -68,9 +72,9 @@ counter() {
 start_receivers() {
   local target id attempt logs
 
-  compose up -d --no-build --no-deps host-target peer-target public-target || return
+  compose up -d --no-build --no-deps peer-target public-target || return
 
-  for target in host-target peer-target public-target; do
+  for target in peer-target public-target; do
     id=$(service_id "$target") || return
 
     for ((attempt = 0; attempt < 20; attempt++)); do
@@ -90,7 +94,7 @@ start_receivers() {
 receiver_logs() {
   local target id
 
-  for target in host-target peer-target public-target; do
+  for target in peer-target public-target; do
     id=$(service_id "$target") || return
     engine logs "$id" || return
   done
@@ -154,6 +158,49 @@ keeper_observation() {
   printf '%s %s\n' "$before" "$namespace"
 }
 
+verify_default_deny() {
+  local namespace=$1 subject=$2
+
+  if ! in_namespace "$namespace" nft -j list table inet durable_memory |
+    jq -e '
+      [.nftables[].chain | select(.family == "inet" and .table == "durable_memory"
+        and .type == "filter" and .policy == "drop") | .hook]
+      | sort == ["forward", "input", "output"]
+    ' >/dev/null; then
+    die "Expected effective default-deny base chains for $subject."
+  fi
+}
+
+workload_process() {
+  local service=$1 id record format
+
+  id=$(service_id "$service") || return
+  format='{{.Id}} {{.State.Status}} {{.State.Pid}} {{.State.StartedAt.UnixNano}}'
+  record=$(engine inspect --type container --format "$format" "$id") || return
+  [[ $record == "$id running "* && ${record#"$id running "} =~ ^[1-9][0-9]{0,9}\ [1-9][0-9]{0,18}$ ]] ||
+    return 1
+  printf '%s\n' "$record"
+}
+
+verify_workload_policies() {
+  local phase=$1 service before after pid namespace
+
+  for service in web worker database; do
+    before=$(workload_process "$service") || die "Cannot identify running $service for $phase policy observations."
+    pid=${before#* running }
+    pid=${pid%% *}
+    namespace="/proc/$pid/ns/net"
+
+    # Observe each running workload directly, not just its configured network mode.
+    verify_isolated_routes "$namespace"
+    verify_default_deny "$namespace" "$service during $phase"
+    after=$(workload_process "$service") || return
+    [[ $after == "$before" ]] || die "$service changed during $phase policy observations."
+  done
+
+  printf 'Verified workload default-deny policies and routes during %s.\n' "$phase"
+}
+
 verify_egress() {
   local phase=$1 address protocol observed expected before after routes target_port
   local keeper_before keeper_after
@@ -183,8 +230,15 @@ verify_egress() {
   [[ -z $routes ]] || die 'Unexpected IPv4 default route.'
   routes=$(in_namespace "$app_ns" ip -6 route show default) || return
   [[ -z $routes ]] || die 'Unexpected IPv6 default route.'
+  verify_isolated_routes "$db_ns"
+  verify_default_deny "$app_ns" "application keeper at $phase"
+  verify_default_deny "$db_ns" "database keeper at $phase"
 
-  for address in "$check_host" 198.18.21.2 198.51.100.2; do
+  if [[ $phase != startup ]]; then
+    verify_workload_policies "$phase"
+  fi
+
+  for address in 198.18.21.2 198.51.100.2; do
     for protocol in tcp udp dns; do
       one_shot peer-probe echo "$protocol" "$address" 18081 "before-$phase-$protocol" </dev/null
       before=$(receiver_logs) || return
@@ -228,6 +282,7 @@ verify_worker() {
 
   job=$(rails_fixture network-isolation/job.rb DURABLE_MEMORY_JOB) || return
   [[ $job =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] || die 'Bad test job ID.'
+  verify_workload_policies job
 
   for ((attempt = 0; attempt < 40; attempt++)); do
     row=$(compose exec -T database psql -XAtq --username postgres --dbname openproject \
@@ -320,22 +375,18 @@ cleanup_check() {
 }
 
 verify_stack() {
-  local selected=$1 nonce name prior replies routes startup_receivers live_receivers connections
+  local selected=$1 nonce name prior replies listeners startup_receivers live_receivers connections
 
   [[ ${DURABLE_MEMORY_DISPOSABLE:-} == 1 ]] || die 'Checks require explicit opt-in on a disposable local Podman host.'
   [[ $EUID != 0 && ${XDG_RUNTIME_DIR:-} == /* && -O $XDG_RUNTIME_DIR ]] || die 'Expected a rootless runtime directory.'
-  check_host=${DURABLE_MEMORY_CHECK_HOST_IP:-}
 
   for name in openssl jq ip ss; do
     command -v "$name" >/dev/null || die "Missing check command: $name"
   done
 
   if [[ $selected != permissions ]]; then
-    routes=$(ip -o -4 address show scope global | awk '{sub(/\/.*/, "", $4); print $4}') || return
-    grep -Fxq -- "$check_host" <<<"$routes" || die 'Supply an assigned non-loopback IPv4 in DURABLE_MEMORY_CHECK_HOST_IP.'
-    export DURABLE_MEMORY_CHECK_HOST_IP="$check_host"
-    [[ -z $(ss -Hlt 'sport = :5432 or sport = :18081') ]] || die 'Expected free database/receiver control ports.'
-    [[ -z $(ss -Hlu 'sport = :18081') ]] || die 'Expected free receiver UDP port.'
+    listeners=$(ss -Hlt 'sport = :5432') || return
+    [[ -z $listeners ]] || die 'Expected a free host PostgreSQL port.'
   fi
 
   nonce=$(openssl rand -hex 8) || return
@@ -352,7 +403,8 @@ verify_stack() {
   exec 9>"$XDG_RUNTIME_DIR/honeyforge-openproject-check.lock"
   flock -n 9 || die 'A disposable check is already using the test network ranges.'
   assert_project_empty all
-  [[ -z $(ss -Hlt "sport = :$port") ]] || die 'Expected a free UI port.'
+  listeners=$(ss -Hlt "sport = :$port") || return
+  [[ -z $listeners ]] || die 'Expected a free UI port.'
   engine image exists localhost/honeyforge/openproject-checks:playwright-1.65.2 || die 'Preload the proof image.'
   printf 'Disposable project %s: %s.\n' "$project" "$selected"
 
@@ -369,11 +421,8 @@ verify_stack() {
   initialize_storage
   start_boundary
 
-  if [[ $selected != permissions ]]; then
-    start_receivers
-  fi
-
   if [[ $selected == all || $selected == egress ]]; then
+    start_receivers
     verify_egress startup
     startup_receivers=$(receiver_logs) || return
   fi

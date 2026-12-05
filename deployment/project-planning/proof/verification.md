@@ -27,6 +27,15 @@ or differing observations stop before egress route checks or workload startup,
 and that a match reaches the first egress route check. It does not observe real
 namespace attachment.
 
+```sh
+bash proof/check-case-selection
+```
+
+This check invokes the proof runner for each selector and `all` with controlled
+external commands. It checks dispatch, fixture use, and selected failures at
+the host and receiver boundaries. It doesn't exercise the real provider or any
+proof resource.
+
 In the socket-free Dev Container, run the probe unit tests with the workspace
 Python. They use disposable loopback sockets; they do not start OpenProject:
 
@@ -60,12 +69,13 @@ reported version (`podman-compose version --short`) with the run. The runtime
 cases validate only that revision on that host with that provider, not other
 provider versions or environments. An offline check does not replace the run.
 
-Also provide `openssl`, `jq`, `ip`, `ss`, and a free UI port. For ingress, egress
-and replacement (including `all`), supply a host non-loopback IPv4 address that
-the unrelated Podman peer can reach on TCP and UDP port `18081`. The host must
-have no PostgreSQL listener on `5432`. Reserve `198.18.21.0/28` and
-`198.51.100.0/28` for the disposable peer and simulated-public targets. Do not
-use a public service or add a route to the deployment namespace.
+Also provide `openssl`, `jq`, `ip`, `ss`, and a free UI port. For ingress,
+egress, and replacement (including `all`), the host must have no PostgreSQL
+listener on `5432`. Ingress observes the host's configured non-loopback IPv4
+addresses and IPv6 where present; it does not need a configured receiver
+address. Reserve `198.18.21.0/28` and `198.51.100.0/28` for the disposable peer
+and simulated-public targets. Do not use a public service or add a route to the
+deployment namespace.
 
 Prebuild the test-only image during acquisition with registry and package access.
 Load it into the disposable runtime user's store as follows:
@@ -83,7 +93,6 @@ or stores; the runner creates its own synthetic files and project.
 
 ```sh
 export DURABLE_MEMORY_DISPOSABLE=1
-export DURABLE_MEMORY_CHECK_HOST_IP=192.0.2.100  # Replace with the disposable host's real IPv4.
 bash proof/run permissions
 bash proof/run ingress
 bash proof/run egress
@@ -99,14 +108,22 @@ bash proof/run all
   denial through the non-loopback and unrelated peer origins, including direct
   app and database IPv4 and host IPv6 where configured. An HTTP authorization
   failure does not count as TCP denial.
-- `egress`: inspect the application namespace before startup and in steady state
-  (including a persisted API write and completed background job). Observe private
-  PostgreSQL TCP. Pair TCP, UDP and DNS route denials with reachable receiver
-  controls, then distinguish those denials from firewall drops on the database
+- `egress`: inspect the keeper namespaces before workload startup, then observe
+  default-deny policies and routes directly in the web, worker, and database
+  namespaces during the job phase and at steady state. Observe private PostgreSQL
+  TCP, a persisted API write, and a completed background job. Pair TCP, UDP, and
+  DNS route denials with independently reachable peer and simulated-public
+  receivers, then distinguish route denials from firewall drops on the database
   link, including UDP port 53.
 - `replacement`: replace both web and database containers without reseeding.
   Compare record and attachment identities, lock version and downloaded bytes,
   perform another write, and repeat the isolation probes.
+
+The separate synthetic listener on the host and its refusal investigation are
+not part of these cases. They do not require a host receiver, a fixed host
+address, a free host receiver port, or a positive echo from the host. This does
+not defer the host-origin checks against OpenProject and the unpublished
+PostgreSQL service.
 
 The [overlay](openproject.test.compose.yaml) keeps receivers and unrelated
 peers off the private deployment bridge. The runner verifies teardown of

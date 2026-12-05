@@ -1,0 +1,442 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+proof_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+scratch=$(mktemp -d)
+bin="$scratch/bin"
+
+cleanup() {
+  rm -f -- "$bin"/* "$scratch"/{stub,calls,output,app,db,live,replaced,honeyforge-openproject-check.lock}
+  rmdir -- "$bin" "$scratch"
+}
+
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+mkdir -- "$bin"
+: >"$scratch/app"
+: >"$scratch/db"
+
+for tool in bash chmod dirname env grep mktemp rm rmdir uname; do
+  ln -s -- "$(type -P "$tool")" "$bin/$tool"
+done
+
+read -r -d '' stub <<'BASH' || :
+#!/usr/bin/env bash
+set -euo pipefail
+
+record() {
+  printf '%s\n' "$*" >>"$CALLS"
+}
+
+unexpected() {
+  record "Unexpected: ${0##*/} $*"
+  exit 90
+}
+
+id_for() {
+  local service=$1 slot
+
+  case $service in
+    application-network) slot=1 ;;
+    database-network) slot=2 ;;
+    peer-target) slot=3 ;;
+    public-target) slot=4 ;;
+    web) slot=5 ;;
+    worker) slot=6 ;;
+    database) slot=7 ;;
+    *) unexpected "$service" ;;
+  esac
+
+  if [[ -e $XDG_RUNTIME_DIR/replaced && $slot -ge 5 ]] &&
+    [[ $slot:$SCENARIO != 5:same-web && $slot:$SCENARIO != 7:same-db ]]; then
+    slot=$((slot + 3))
+  fi
+
+  printf '%064d\n' "$slot"
+}
+
+engine_call() {
+  local service id observed count
+
+  [[ $1 == --remote=false && ! -v CONTAINER_HOST && ! -v CONTAINER_CONNECTION ]] || unexpected "$@"
+  shift
+
+  case $1 in
+    info) printf 'true netavark\n' ;;
+    ps)
+      if [[ $2 == --no-trunc ]]; then
+        service=${!#}
+        id_for "${service##*=}"
+      fi
+      ;;
+    inspect)
+      id=${!#}
+      observed=$((10#$id))
+
+      case $5 in
+        '{{.NetworkSettings.SandboxKey}}')
+          case $observed in
+            1) printf '%s/app\n' "$XDG_RUNTIME_DIR" ;;
+            2) printf '%s/db\n' "$XDG_RUNTIME_DIR" ;;
+            *) unexpected "$@" ;;
+          esac
+          ;;
+        '{{.Id}} {{.State.Status}} {{.State.Pid}} {{.State.StartedAt.UnixNano}}'*)
+          printf '%s running %s 1796346000000000001' "$id" "$((1200 + observed))"
+
+          if [[ $5 == *SandboxKey* && $observed == 1 ]]; then
+            printf ' %s application-network %s/app' "$DURABLE_MEMORY_PROJECT" "$XDG_RUNTIME_DIR"
+          fi
+
+          printf '\n'
+          ;;
+        *) unexpected "$@" ;;
+      esac
+      ;;
+    unshare)
+      local namespace=${3#--net=} name=${3##*/}
+
+      [[ $2 == nsenter && $3 == --net=* && $4 == -- ]] || unexpected "$@"
+      shift 4
+
+      case "$*" in
+        'ip -4 route show default'|'ip -6 route show default')
+          if [[ $SCENARIO == workload-route && $namespace == /proc/1206/ns/net ]]; then
+            printf 'default via 192.0.2.1\n'
+          fi
+          ;;
+        'ip -4 route get 192.0.2.6'|'nft -f -'|'nft list table inet durable_memory') ;;
+        'nft -j list table inet durable_memory')
+          record "Policy: ${namespace#/proc/}"
+          printf '%s\n' "$name"
+          ;;
+        'nft -j list counter inet durable_memory '*)
+          count=1
+
+          case ${!#} in
+            postgres_new) [[ ! -e $XDG_RUNTIME_DIR/live ]] || count=2 ;;
+            postgres_reply) ;;
+            output_denied) count=$(grep -c 'App deny: .* 192.0.2.6 ' "$CALLS") || : ;;
+            *) unexpected "$@" ;;
+          esac
+
+          printf '%s\n' "$count"
+          ;;
+        *) unexpected "$@" ;;
+      esac
+      ;;
+    image) [[ $2 == exists && $SCENARIO != missing-image ]] ;;
+    network) [[ $2 == ls ]] || unexpected "$@" ;;
+    volume)
+      case $2 in
+        ls) ;;
+        create) record 'Storage initialized' ;;
+        inspect) printf '%s\n' "$DURABLE_MEMORY_PROJECT" ;;
+        rm) ;;
+        *) unexpected "$@" ;;
+      esac
+      ;;
+    logs)
+      printf 'ready\n'
+
+      if [[ $SCENARIO == unexpected-delivery ]] &&
+        grep -Fxq 'App deny: tcp 198.18.21.2 18081 denied-startup-tcp' "$CALLS"; then
+        printf 'traffic received\n'
+      fi
+      ;;
+    port)
+      if [[ $# == 2 && $2 == "$(id_for database-network)" ]]; then
+        return 0
+      elif [[ $# == 3 && $2 == "$(id_for application-network)" && $3 == 8080/tcp ]]; then
+        printf '127.0.0.1:%s\n' "$DURABLE_MEMORY_PORT"
+      else
+        unexpected "$@"
+      fi
+      ;;
+    *) unexpected "$@" ;;
+  esac
+}
+
+probe_call() {
+  local service=$1 action=$2 input
+
+  shift 2
+
+  case "$service:$action" in
+    app-probe:namespace) printf 'net:[4026534001]\n' ;;
+    app-probe:deny)
+      record "App deny: $*"
+      [[ $2 != 192.0.2.6 ]] || return 3
+      return 5
+      ;;
+    peer-probe:echo)
+      [[ $2 == 198.18.21.2 || $2 == 198.51.100.2 ]] || unexpected "$service" "$action" "$@"
+      record "Receiver echo: $*"
+      [[ $SCENARIO != dead-peer || $2 != 198.18.21.2 ]] || return 77
+      [[ $SCENARIO != dead-public || $2 != 198.51.100.2 ]] || return 77
+      [[ $SCENARIO != echo-lost || $4 != after-startup-tcp ]] || return 77
+      ;;
+    host-probe:connect) record "Host connect: $*" ;;
+    host-probe:deny|peer-probe:deny)
+      record "$service deny: $*"
+      return 3
+      ;;
+    browser:*)
+      [[ $* == http://127.0.0.1:18080 ]] || unexpected "$service" "$action" "$@"
+      IFS= read -r input
+      record "Browser: $action"
+
+      if [[ $action == recover ]]; then
+        [[ $input == '{"fixture":true,"before":{"id":42}}' ]] || unexpected "$service" "$action"
+      else
+        [[ $input == '{"fixture":true}' ]] || unexpected "$service" "$action"
+      fi
+
+      if [[ $action == write ]]; then
+        printf '{"id":42}\n'
+      fi
+      ;;
+    *) unexpected "$service" "$action" "$@" ;;
+  esac
+}
+
+compose_call() {
+  local project_dir=${PROOF_DIR%/*}
+  local project=dmcheck0000000000000000
+
+  [[ $1 == --podman-path && $2 == "$project_dir/podman-local" &&
+     ${*:3:14} == "--env-file /dev/null --file $project_dir/openproject.compose.yaml --project-name $project --file $PROOF_DIR/openproject.test.compose.yaml --profile checks --profile runtime --profile bootstrap" &&
+     ! -v CONTAINER_HOST && ! -v CONTAINER_CONNECTION && ! -v COMPOSE_PROFILES ]] || unexpected "$@"
+  shift 16
+
+  case "$*" in
+    'version --short') printf '1.6.0\n' ;;
+    'up -d --no-build application-network database-network') record 'Keepers started' ;;
+    'up -d --no-build --no-deps peer-target public-target') record 'Receivers started' ;;
+    'up -d --no-build --no-deps --no-recreate database') record 'Database started' ;;
+    'run --rm --no-deps seed') record 'Seed started' ;;
+    'up -d --no-build --no-deps --no-recreate web worker')
+      record 'Application started'
+      : >"$XDG_RUNTIME_DIR/live"
+      ;;
+    'run --rm --no-deps -T '*) probe_call "${@:5}" ;;
+    'exec -T -e RAILS_LOG_LEVEL=warn web '*)
+      local line
+
+      IFS= read -r line
+
+      case $line in
+        'connection = '*) printf 'DURABLE_MEMORY_JOB 01234567-abcd-0123-abcd-0123456789ab\n'; record 'Job queued' ;;
+        *) printf 'DURABLE_MEMORY_FIXTURE {"fixture":true}\n'; record 'Fixture created' ;;
+      esac
+      ;;
+    'exec -T database psql '*)
+      record 'Job persisted'
+      printf '1\n'
+      ;;
+    down)
+      record 'Stack removed for replacement'
+      : >"$XDG_RUNTIME_DIR/replaced"
+      rm -f -- "$XDG_RUNTIME_DIR/live"
+      ;;
+    'down --remove-orphans') record 'Stack cleaned' ;;
+    *) unexpected "$@" ;;
+  esac
+}
+
+case ${0##*/} in
+  awk)
+    IFS= read -r line
+
+    case $1 in
+      -v) [[ $2 == tag=* && $line == "${2#tag=} "* ]] || unexpected "$@"; printf '%s\n' "${line#* }" ;;
+      '{print $4}') read -r -a fields <<<"$line"; printf '%s\n' "${fields[3]}" ;;
+      *'sub(/\/.*/'*) read -r -a fields <<<"$line"; printf '%s\n' "${fields[3]%/*}" ;;
+      *) unexpected "$@" ;;
+    esac
+    ;;
+  podman) engine_call "$@" ;;
+  podman-compose) compose_call "$@" ;;
+  curl|flock|timeout) ;;
+  ip)
+    case "$*" in
+      '-o -4 address show scope global') printf '2: eth0 inet 192.0.2.100/24 scope global eth0\n' ;;
+      '-o -6 address show') printf '1: lo inet6 ::1/128 scope host\n' ;;
+      *) unexpected "$@" ;;
+    esac
+    ;;
+  jq)
+    case $1 in
+      -e)
+        IFS= read -r name
+        [[ $SCENARIO != open-policy || $name != app ]]
+        ;;
+      -er) IFS= read -r count; printf '%s\n' "$count" ;;
+      --argjson) printf '{"fixture":true,"before":{"id":42}}\n' ;;
+      *) ;;
+    esac
+    ;;
+  openssl) printf '%0*d\n' "$((2 * $3))" 0 ;;
+  readlink)
+    [[ $* == '-- /proc/1201/ns/net' ]] || unexpected "$@"
+    printf 'net:[4026534001]\n'
+    ;;
+  ss)
+    case "$*" in
+      '-Hlt sport = :18080')
+        if [[ -e $XDG_RUNTIME_DIR/live ]]; then
+          printf 'LISTEN 0 4096 127.0.0.1:18080 0.0.0.0:*\n'
+        fi
+        ;;
+      '-Hlt sport = :5432')
+        case $SCENARIO in
+          busy-db) printf 'LISTEN 0 4096 127.0.0.1:5432 0.0.0.0:*\n' ;;
+          unknown-db) exit 74 ;;
+        esac
+        ;;
+      *) unexpected "$@" ;;
+    esac
+    ;;
+  nsenter|nft) unexpected 'command must go through the modeled engine' ;;
+  *) unexpected "$@" ;;
+esac
+BASH
+printf '%s\n' "$stub" >"$scratch/stub"
+chmod 700 -- "$scratch/stub"
+
+fakes='awk curl flock ip jq nft nsenter openssl podman podman-compose readlink ss timeout'
+
+for tool in $fakes; do
+  ln -s -- "$scratch/stub" "$bin/$tool"
+done
+
+env -i PATH="$bin" "$bin/bash" -euc '
+  for tool do
+    [[ $(type -P "$tool") == "$PATH/$tool" && "$PATH/$tool" -ef "$PATH/../stub" ]] || exit 90
+  done
+' bash $fakes
+
+run_case() {
+  local scenario=$1 selected=$2 expected_exit=$3 diagnostic=$4
+  local calls="$scratch/calls" output="$scratch/output" opt_in=1 exit_code=0
+
+  if [[ $scenario == no-opt-in ]]; then
+    opt_in=0
+  fi
+
+  rm -f -- "$scratch"/{live,replaced}
+  : >"$calls"
+  env -i PATH="$bin" HOME="$scratch" XDG_RUNTIME_DIR="$scratch" SCENARIO="$scenario" CALLS="$calls" \
+    PROOF_DIR="$proof_dir" DURABLE_MEMORY_DISPOSABLE="$opt_in" \
+    "$bin/bash" "$proof_dir/run" "$selected" >"$output" 2>&1 || exit_code=$?
+
+  if [[ $exit_code != "$expected_exit" || $(<"$output") != *"$diagnostic"* ||
+        $(<"$calls") == *Unexpected:* ]]; then
+    printf '%s/%s: expected exit %s, got %s\n%s\nRecorded:\n%s\n' \
+      "$scenario" "$selected" "$expected_exit" "$exit_code" "$(<"$output")" "$(<"$calls")" >&2
+    return 1
+  fi
+}
+
+outcomes() {
+  local prefix=$1 file=$2 line
+
+  while IFS= read -r line; do
+    if [[ $line == "$prefix"* ]]; then
+      printf '%s\n' "${line#"$prefix"}"
+    fi
+  done <"$file"
+}
+
+assert_selection() {
+  local selected=$1 expected=$2 observed receivers=$3 actual protocol receiver phase
+
+  run_case normal "$selected" 0 'finished with exit 0 (including teardown)'
+
+  observed=$(outcomes 'Passed: ' "$scratch/output")
+  actual=$(grep -cx 'Receivers started' "$scratch/calls") || :
+  [[ $observed == "$expected" && $actual == "$receivers" ]]
+  [[ $(grep -cx 'Seed started' "$scratch/calls") == 1 ]]
+
+  observed=$(outcomes 'Browser: ' "$scratch/calls")
+  actual=$(grep -cx 'Fixture created' "$scratch/calls") || :
+
+  case $selected in
+    permissions) [[ $observed == permissions && $actual == 1 ]] ;;
+    ingress) [[ -z $observed && $actual == 0 ]] ;;
+    egress) [[ $observed == api-write && $actual == 1 ]] ;;
+    replacement) [[ $observed == $'write\nrecover' && $actual == 1 ]] ;;
+    all) [[ $observed == $'api-write\npermissions\nwrite\nrecover' && $actual == 1 ]] ;;
+  esac
+
+  if [[ $selected == ingress || $selected == replacement || $selected == all ]]; then
+    for observed in \
+      'Host connect: tcp 127.0.0.1 18080' \
+      'host-probe deny: tcp 127.0.0.1 5432 denied' \
+      'host-probe deny: tcp 192.0.2.2 8080 denied' \
+      'host-probe deny: tcp 192.0.2.6 5432 denied' \
+      'host-probe deny: tcp 192.0.2.100 18080 denied' \
+      'host-probe deny: tcp ::1 18080 denied' \
+      'peer-probe deny: tcp 192.0.2.100 18080 denied' \
+      'peer-probe deny: tcp 192.0.2.2 8080 denied' \
+      'peer-probe deny: tcp 192.0.2.6 5432 denied'; do
+      grep -Fxq -- "$observed" "$scratch/calls"
+    done
+  fi
+
+  for phase in startup steady replacement; do
+    case "$selected:$phase" in
+      all:*|egress:startup|egress:steady|replacement:replacement)
+        for receiver in 198.18.21.2 198.51.100.2; do
+          for protocol in tcp udp dns; do
+            grep -Fxq "Receiver echo: $protocol $receiver 18081 before-$phase-$protocol" "$scratch/calls"
+            grep -Fxq "App deny: $protocol $receiver 18081 denied-$phase-$protocol" "$scratch/calls"
+            grep -Fxq "Receiver echo: $protocol $receiver 18081 after-$phase-$protocol" "$scratch/calls"
+          done
+        done
+        ;;
+    esac
+  done
+
+  grep -Fxq 'Stack cleaned' "$scratch/calls"
+  printf '%s: selected branches, controls, and teardown verified\n' "$selected"
+}
+
+assert_selection permissions 'permissions.' 0
+assert_selection ingress 'ingress.' 0
+assert_selection egress 'egress.' 1
+assert_selection replacement 'replacement.' 1
+assert_selection all $'egress.\npermissions.\ningress.\nreplacement.' 2
+
+run_case invalid host-listener 2 'Usage:'
+[[ ! -s $scratch/calls ]]
+run_case no-opt-in all 1 'explicit opt-in'
+[[ ! -s $scratch/calls ]]
+run_case busy-db ingress 1 'free host PostgreSQL port'
+[[ ! -s $scratch/calls ]]
+run_case unknown-db ingress 74 ''
+[[ ! -s $scratch/calls ]]
+run_case missing-image all 1 'Preload the proof image'
+[[ ! -s $scratch/calls ]]
+
+run_case open-policy egress 1 'default-deny base chains'
+! grep -Eq '^(App deny|Database started)' "$scratch/calls" || exit 1
+run_case dead-peer egress 77 ''
+! grep -Eq '^(App deny|Database started)' "$scratch/calls" || exit 1
+run_case dead-public egress 77 ''
+! grep -Eq '^(App deny: .*198\.51\.100\.2|Database started)' "$scratch/calls" || exit 1
+run_case echo-lost egress 77 ''
+! grep -Fxq 'Database started' "$scratch/calls" || exit 1
+run_case unexpected-delivery egress 1 'A receiver observed traffic'
+! grep -Fxq 'Database started' "$scratch/calls" || exit 1
+run_case workload-route egress 1 'unexpectedly has a default route'
+grep -Fxq 'Job queued' "$scratch/calls"
+! grep -Fxq 'Job persisted' "$scratch/calls" || exit 1
+
+for scenario in same-web same-db; do
+  run_case "$scenario" replacement 1 'must change both container IDs'
+  ! grep -Fxq 'Browser: recover' "$scratch/calls" || exit 1
+done
+
+printf 'Rejection cases: expected failures and suppressed actions verified\n'

@@ -81,7 +81,7 @@ case ${0##*/} in
             printf '%s\n' "$app_id"
             ;;
           *=database-network) printf 'b%.0s' {1..64} ;;
-          *=host-target|*=peer-target|*=public-target) printf 'c%.0s' {1..64} ;;
+          *=peer-target|*=public-target) printf 'c%.0s' {1..64} ;;
         esac
         ;;
       inspect)
@@ -112,7 +112,7 @@ case ${0##*/} in
   podman-compose)
     case " $* " in
       *' version --short ') printf '1.6.0\n' ;;
-      *' up -d --no-build application-network database-network '|*' up -d --no-build --no-deps host-target peer-target public-target ') ;;
+      *' up -d --no-build application-network database-network '|*' up -d --no-build --no-deps peer-target public-target ') ;;
       *' run --rm --no-deps -T app-probe namespace ')
         record probe
         printf 'untrusted-provider-stderr\n' >&2
@@ -153,12 +153,6 @@ case ${0##*/} in
     esac
     ;;
   openssl) printf '%0*d\n' "$((2 * $3))" 0 ;;
-  awk)
-    IFS= read -r address
-    [[ $address == '2: eth0 inet 198.18.21.10/24 scope global eth0' ]] || exit 90
-    printf '198.18.21.10\n'
-    ;;
-  ip) printf '2: eth0 inet 198.18.21.10/24 scope global eth0\n' ;;
   flock|ss) ;;
   *) record "unexpected tool: ${0##*/}"; exit 90 ;;
 esac
@@ -182,7 +176,7 @@ run_case() {
 
   : >"$calls"
   env -i PATH="$bin" HOME="$scratch" XDG_RUNTIME_DIR="$scratch" CALLS="$calls" SCENARIO="$scenario" \
-    DURABLE_MEMORY_DISPOSABLE=1 DURABLE_MEMORY_CHECK_HOST_IP=198.18.21.10 \
+    DURABLE_MEMORY_DISPOSABLE=1 \
     "$bin/bash" "$proof_dir/run" egress >"$output" 2>&1 || exit_code=$?
   observed=$(<"$output")
 
