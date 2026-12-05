@@ -7,6 +7,7 @@ import re
 import secrets
 import signal
 import subprocess
+import time
 from contextlib import ExitStack
 from ipaddress import IPv4Address
 from pathlib import Path
@@ -99,6 +100,33 @@ def verify_bytes(volume: Path, expected: dict[str, bytes]) -> None:
         require((volume / name).read_bytes() == exact, f"Fixture bytes differ for {name}")
 
 
+def wait_for_index(
+    server: SilverBullet, space: str, expected: set[str], *, token: str | None = None
+) -> None:
+    deadline = time.monotonic() + 20
+
+    # A ready HTTP server may still be indexing its newly mounted pages.
+    while time.monotonic() < deadline:
+        result = server.request(
+            f"/{space}/.search/query", data=SEARCH, browser=token is None, token=token
+        )
+
+        if result.status not in {409, 429}:
+            result.expect(200, "Query the seeded search index")
+            data = result.json()
+            items = data.get("items")
+
+            if isinstance(items, list) and data.get("partial") is False:
+                pages = {as_text(as_object(hit)["page"]) for hit in cast(list[object], items)}
+
+                if pages == expected:
+                    return
+
+        time.sleep(0.25)
+
+    raise RuntimeError(f"Seeded {space} search did not return the expected pages before timeout")
+
+
 def verify(container: str) -> None:
     workdir = workspace(container)
     expected = {
@@ -118,16 +146,9 @@ def verify(container: str) -> None:
         server.setup(USERNAME, password)
         server.sign_in(USERNAME, password)
         server.request("/notes/.search/status").expect(401, "Anonymous notes search")
-        decoy = server.request("/decoy/.search/query", data=SEARCH, browser=True)
-        decoy.expect(200, "Verify the decoy matches the same query in its own space")
-        hits = decoy.json().get("items")
-
-        require(
-            isinstance(hits, list)
-            and any(as_object(hit).get("page") == "decoy" for hit in cast(list[object], hits)),
-            "Expected the decoy page to match",
-        )
+        wait_for_index(server, "decoy", {"decoy"})
         token = provision_reader(server)
+        wait_for_index(server, "notes", {"garden", "observatory"}, token=token)
 
         for route, data in (
             ("/decoy/.search/query", SEARCH),
