@@ -7,7 +7,8 @@ mounts="$private_home/.config/containers/mounts.conf"
 hooks="$private_home/hooks"
 
 if [[ "$private_home" != /* || ! -f "$mounts" || -L "$mounts" || -s "$mounts" \
-    || ! -d "$hooks" || -L "$hooks" || ! -f "$private_home/auth.json" ]]; then
+    || ! -d "$hooks" || -L "$hooks" || ! -f "$private_home/auth.json" \
+    || -L "$private_home/auth.json" ]]; then
     printf 'Expected a private Podman directory with empty mounts.conf, empty hooks and auth.json\n' >&2
     exit 1
 fi

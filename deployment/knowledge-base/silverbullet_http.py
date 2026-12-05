@@ -110,7 +110,8 @@ class SilverBullet:
                         self.cookie.load(value)
 
             return Reply(
-                response.status, {key.lower(): value for key, value in response.getheaders()},
+                response.status,
+                {key.lower(): value for key, value in response.getheaders()},
                 response.read(),
             )
         finally:
@@ -158,6 +159,10 @@ class SilverBullet:
         discovery.expect(200, "Discover MCP protected resource")
         require(discovery.json().get("resource") == resource, "Unexpected MCP resource")
 
+        metadata = self.request("/.well-known/oauth-authorization-server")
+        metadata.expect(200, "Discover MCP authorization server")
+        require(metadata.json().get("issuer") == self.origin, "Unexpected OAuth issuer")
+
         # Never follow the callback; only inspect its authorization response.
         callback = "http://127.0.0.1/callback"
         client = self.request(
@@ -204,7 +209,6 @@ class SilverBullet:
 
         query = parse_qs(location.query)
         require(query.get("state") == [nonce], "OAuth state did not round-trip")
-        require(query.get("iss") == [self.origin], "Unexpected OAuth issuer")
 
         exchange = self.request(
             "/.auth/mcp/token",
@@ -220,13 +224,13 @@ class SilverBullet:
 
         exchange.expect(200, "Exchange MCP authorization code")
         tokens = exchange.json()
-        require(tokens.get("token_type") == "Bearer" and tokens.get("scope") == "mcp",
-                "Unexpected OAuth token type or scope")
+        require(
+            tokens.get("token_type") == "Bearer" and tokens.get("scope") == "mcp",
+            "Unexpected OAuth token type or scope",
+        )
         return as_text(tokens["access_token"])
 
-    def rpc(
-        self, method: str, params: dict[str, object], *, token: str | None = None
-    ) -> Reply:
+    def rpc(self, method: str, params: dict[str, object], *, token: str | None = None) -> Reply:
         return self.request(
             "/.mcp",
             data={"jsonrpc": "2.0", "id": 1, "method": method, "params": params},

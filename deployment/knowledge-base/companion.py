@@ -38,17 +38,26 @@ def exists(kind: str, identity: str) -> bool:
     return result.returncode == 0
 
 
-def remove(kind: str, identity: str) -> None:
+def remove_owned(kind: str, project: str) -> None:
+    if not exists(kind, project):
+        return
+
+    labels = ".Config.Labels" if kind == "container" else ".Labels"
+    owner = engine(kind, "inspect", "--format", f'{{{{index {labels} "{OWNER_LABEL}"}}}}', project)
+    require(owner == project, f"Refusing to remove an unowned {kind}: {project}")
+    identity = project
+
+    if kind == "container":
+        identity = engine(kind, "inspect", "--format", "{{.Id}}", project)
+
+        if engine(kind, "inspect", "--format", "{{.State.Running}}", identity) == "true":
+            engine("stop", "--time", "5", identity)
+    elif kind == "network":
+        identity = engine(kind, "inspect", "--format", "{{.ID}}", project)
+
     engine(kind, "rm", identity)
     require(not exists(kind, identity), f"{kind} still exists: {identity}")
     print(f"Removed {kind}: {identity}", flush=True)
-
-
-def remove_companion(identity: str) -> None:
-    if engine("inspect", "--format", "{{.State.Running}}", identity) == "true":
-        engine("stop", "--time", "5", identity)
-
-    remove("container", identity)
 
 
 def seed(volume: Path) -> None:
@@ -80,38 +89,45 @@ def available_port(port: int = 0) -> int:
 
 
 def start_companion(cleanup: ExitStack, project: str, port: int) -> tuple[str, Path]:
-    require(engine("info", "--format", "{{.Host.Security.Rootless}}") == "true",
-            "Expected local rootless Podman")
+    require(
+        engine("info", "--format", "{{.Host.Security.Rootless}}") == "true",
+        "Expected local rootless Podman",
+    )
     engine("pull", "--platform=linux/amd64", IMAGE)
     image = engine("image", "inspect", "--format", "{{.Os}}/{{.Architecture}} {{.Id}}", IMAGE)
     require(image.startswith("linux/amd64 "), "Unexpected companion image platform")
     label = f"{OWNER_LABEL}={project}"
 
-    for kind in ("container", "volume", "network"):
+    for kind in ("network", "volume", "container"):
         require(not exists(kind, project), f"{kind} name already exists: {project}")
+        cleanup.callback(remove_owned, kind, project)
 
     engine("network", "create", "--internal", "--label", label, project)
     network = engine("network", "inspect", "--format", "{{.ID}}", project)
-    cleanup.callback(remove, "network", network)
-
     engine("volume", "create", "--label", label, project)
-    cleanup.callback(remove, "volume", project)
 
     volume = Path(engine("volume", "inspect", "--format", "{{.Mountpoint}}", project))
-    require(volume.is_absolute() and volume.is_dir() and volume.stat().st_uid == os.getuid(),
-            "Expected an owned local fixture volume")
+    require(
+        volume.is_absolute() and volume.is_dir() and volume.stat().st_uid == os.getuid(),
+        "Expected an owned local fixture volume",
+    )
     require(not any(volume.iterdir()), "Expected a fresh empty fixture volume")
     seed(volume)
 
     identity = engine(
         "create",
-        "--name", project,
-        "--label", label,
+        "--name",
+        project,
+        "--label",
+        label,
         "--platform=linux/amd64",
         "--pull=never",
-        "--network", project,
-        "--publish", f"127.0.0.1:{port}:3000",
-        "--volume", f"{project}:/data",
+        "--network",
+        project,
+        "--publish",
+        f"127.0.0.1:{port}:3000",
+        "--volume",
+        f"{project}:/data",
         "--userns=keep-id:uid=1000,gid=1000",
         "--user=1000:1000",
         "--cap-drop=all",
@@ -122,10 +138,12 @@ def start_companion(cleanup: ExitStack, project: str, port: int) -> tuple[str, P
         IMAGE,
     )
 
-    cleanup.callback(remove_companion, identity)
-    mounts = engine("inspect", "--format",
-                    "{{range .Mounts}}{{.Type}} {{.Name}} {{.Destination}}{{println}}{{end}}",
-                    identity)
+    mounts = engine(
+        "inspect",
+        "--format",
+        "{{range .Mounts}}{{.Type}} {{.Name}} {{.Destination}}{{println}}{{end}}",
+        identity,
+    )
     require(mounts == f"volume {project} /data", f"Unexpected companion mount set: {mounts}")
     require(available_port(port) == port, "Loopback port is no longer available")
     listeners = subprocess.check_output(["ss", "-H", "-ltn", f"sport = :{port}"], text=True)
@@ -146,6 +164,7 @@ def check_port(identity: str, port: int) -> None:
     listeners = subprocess.check_output(["ss", "-H", "-ltn", f"sport = :{port}"], text=True)
     addresses = {line.split()[3] for line in listeners.splitlines()}
     require(addresses == {f"127.0.0.1:{port}"}, f"Unexpected listening addresses: {addresses}")
+    print(f"Loopback-only listener verified: 127.0.0.1:{port}", flush=True)
 
 
 def stop_on_signal(_signal: int, _frame: FrameType | None) -> None:
@@ -173,8 +192,15 @@ def main() -> None:
         server.setup(USERNAME, password)
 
         if args.smoke:
-            verify_space(server, USERNAME, password, FIXTURE, volume,
-                         lambda: seed(volume), lambda: restart(identity))
+            verify_space(
+                server,
+                USERNAME,
+                password,
+                FIXTURE,
+                volume,
+                lambda: seed(volume),
+                lambda: restart(identity),
+            )
         else:
             print(f"Open {server.origin}/notes/ in a browser.", flush=True)
             print(f"Disposable login: {USERNAME} / {password}", flush=True)

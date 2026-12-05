@@ -37,10 +37,12 @@ def check_media(server: SilverBullet, token: str, expected: bytes) -> None:
     require(len(blocks) == 1, "Expected one MCP image block")
     block = as_object(blocks[0])
 
-    require(block["type"] == "image" and block["mimeType"] == "image/gif",
-            "Unexpected MCP media type")
-    require(base64.b64decode(as_text(block["data"]), validate=True) == expected,
-            "MCP media differs")
+    require(
+        block["type"] == "image" and block["mimeType"] == "image/gif", "Unexpected MCP media type"
+    )
+    require(
+        base64.b64decode(as_text(block["data"]), validate=True) == expected, "MCP media differs"
+    )
 
     read_browser(server, MEDIA, expected)
 
@@ -60,15 +62,27 @@ def verify_space(
     media = base64.b64decode((fixture / f"notes/{MEDIA}.base64").read_bytes().strip())
 
     anonymous_browser = server.request(f"/notes/.fs/{MEDIA}")
-    require(anonymous_browser.status in (302, 303, 307, 401, 403, 404)
-            and media not in anonymous_browser.body, "Anonymous browser could read private media")
-    anonymous_mcp = server.rpc("tools/call", {"name": "read", "arguments": {
-        "space": NOTES, "page": "garden",
-    }})
+    require(
+        anonymous_browser.status in (302, 303, 307, 401, 403, 404)
+        and media not in anonymous_browser.body,
+        "Anonymous browser could read private media",
+    )
+    anonymous_mcp = server.rpc(
+        "tools/call",
+        {
+            "name": "read",
+            "arguments": {
+                "space": NOTES,
+                "page": "garden",
+            },
+        },
+    )
 
     anonymous_mcp.expect(401, "Anonymous native MCP")
-    require(anonymous_mcp.headers.get("www-authenticate", "").startswith("Bearer"),
-            "Anonymous native MCP did not return an OAuth challenge")
+    require(
+        anonymous_mcp.headers.get("www-authenticate", "").startswith("Bearer"),
+        "Anonymous native MCP did not return an OAuth challenge",
+    )
 
     server.sign_in(username, password)
     browser = server.request("/notes/", browser=True, accept="text/html")
@@ -77,33 +91,44 @@ def verify_space(
     read_browser(server, "garden.md", garden)
 
     token = server.consent(NOTES, DECOY)
-    init = server.rpc("initialize", {
-        "protocolVersion": "2025-11-25",
-        "capabilities": {},
-        "clientInfo": {"name": "Knowledge Base fixture smoke", "version": "1"},
-    }, token=token)
+    init = server.rpc(
+        "initialize",
+        {
+            "protocolVersion": "2025-11-25",
+            "capabilities": {},
+            "clientInfo": {"name": "Knowledge Base fixture smoke", "version": "1"},
+        },
+        token=token,
+    )
 
     init.expect(200, "Initialize native MCP")
     protocol = as_object(init.json()["result"])
     require(protocol["protocolVersion"] == "2025-11-25", "Unexpected MCP protocol version")
 
     denied = server.call(token, "read", space=DECOY, page="decoy")
-    require(denied.get("isError") is True and b"copper compass" not in repr(denied).encode(),
-            "MCP read escaped the consented space")
+    require(
+        denied.get("isError") is True and "copper compass" not in repr(denied),
+        "MCP read escaped the consented space",
+    )
 
     lua = server.call(token, "lua", space=NOTES, code="return 42")
-    require(lua.get("isError") is True and "runtime API is not available" in repr(lua),
-            "MCP did not reject Lua as unavailable")
+    require(
+        lua.get("isError") is True and "runtime API is not available" in repr(lua),
+        "MCP did not reject Lua as unavailable",
+    )
 
     revision = read_note(server, token, "garden", garden)
     read_note(server, token, "observatory", observatory)
     check_media(server, token, media)
-    print("Browser and native MCP verified: private HTTP, scoped OAuth, notes, media, Lua disabled",
-          flush=True)
+    print(
+        "Browser and native MCP verified: private HTTP, scoped OAuth, notes, media, Lua disabled",
+        flush=True,
+    )
 
     edited = garden + EDIT
-    write = server.call(token, "write", space=NOTES, page="garden",
-                        content=edited.decode(), ifRevision=revision)
+    write = server.call(
+        token, "write", space=NOTES, page="garden", content=edited.decode(), ifRevision=revision
+    )
 
     require(not write.get("isError"), "MCP could not write the disposable edit")
     read_note(server, token, "garden", edited)
