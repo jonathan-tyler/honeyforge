@@ -1,0 +1,18 @@
+{
+  "fixture-notes": {
+    "name": "Fixture Notes",
+    "binding": {"prefix": "/notes"},
+    "folder": "notes",
+    "access": "none",
+    "indexPage": "garden",
+    "revisions": "unmanaged"
+  },
+  "fixture-decoy": {
+    "name": "Fixture Decoy",
+    "binding": {"prefix": "/decoy"},
+    "folder": "decoy",
+    "access": "none",
+    "indexPage": "decoy",
+    "revisions": "unmanaged"
+  }
+}

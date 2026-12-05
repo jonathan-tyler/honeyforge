@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+directory=$(dirname -- "$(realpath -- "${BASH_SOURCE[0]}")")
+private_home=${KB_PODMAN_HOME:?Set KB_PODMAN_HOME to a dedicated Podman configuration directory}
+mounts="$private_home/.config/containers/mounts.conf"
+hooks="$private_home/hooks"
+
+if [[ "$private_home" != /* || ! -f "$mounts" || -L "$mounts" || -s "$mounts" \
+    || ! -d "$hooks" || -L "$hooks" || ! -f "$private_home/auth.json" ]]; then
+    printf 'Expected a private Podman directory with empty mounts.conf, empty hooks and auth.json\n' >&2
+    exit 1
+fi
+
+shopt -s nullglob dotglob
+hook_entries=("$hooks"/*)
+
+if (( ${#hook_entries[@]} )); then
+    printf 'Refusing to use a nonempty OCI hook directory\n' >&2
+    exit 1
+fi
+
+if [[ -e /proc/sys/crypto/fips_enabled && $(< /proc/sys/crypto/fips_enabled) != 0 ]]; then
+    printf 'Automatic FIPS mounts have not been audited for this fixture\n' >&2
+    exit 1
+fi
+
+engine=${KB_PODMAN:-/usr/sbin/podman}
+version=$("$engine" --version)
+
+if [[ "$version" != 'podman version 5.8.9' || $EUID == 0 ]]; then
+    printf 'This mount guard requires audited rootless Podman 5.8.9\n' >&2
+    exit 1
+fi
+
+options=()
+
+if [[ "${1:-}" == build || ( "${1:-}" == buildx && "${2:-}" == build ) ]]; then
+    if [[ "$1" == buildx ]]; then
+        shift
+    fi
+
+    shift
+    options=(build "--hooks-dir=$hooks" --http-proxy=false)
+fi
+
+# Keep build and run free of the host HOME, default subscription mounts and OCI hooks.
+exec env -i PATH="$PATH" HOME="$private_home" XDG_CONFIG_HOME="$private_home/.config" \
+    XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$EUID}" \
+    CONTAINERS_CONF="$directory/containers.conf" REGISTRY_AUTH_FILE="$private_home/auth.json" \
+    CONTAINERS_STORAGE_CONF="${KB_PODMAN_STORAGE_CONF:?Set KB_PODMAN_STORAGE_CONF}" \
+    "$engine" --remote=false "--default-mounts-file=$mounts" "--hooks-dir=$hooks" \
+    "--cdi-spec-dir=$hooks" "${options[@]}" "$@"

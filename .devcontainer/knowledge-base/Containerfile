@@ -1,0 +1,16 @@
+# Same Python 3.13 development base as the root application (linux/amd64).
+FROM registry.access.redhat.com/hi/python@sha256:e33d65c9aea5c237cee405a28a8af2145af830c3286bace1eb7a822a6565db25 AS development
+
+ENV HOME=/home/nonroot
+
+USER 0
+RUN dnf install -y git nodejs npm \
+    && dnf clean all \
+    && npm install --global --cache /tmp/knowledge-base-npm pyright@1.1.414 \
+    && npm cache clean --force --cache /tmp/knowledge-base-npm \
+    && groupadd --gid 1000 nonroot \
+    && useradd --uid 1000 --gid 1000 --create-home --shell /bin/bash nonroot
+
+USER nonroot
+WORKDIR /home/nonroot
+CMD ["sleep", "infinity"]

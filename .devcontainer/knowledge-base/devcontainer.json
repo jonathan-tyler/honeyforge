@@ -1,0 +1,16 @@
+{
+  "name": "knowledge-base",
+  "build": {
+    "dockerfile": "Containerfile",
+    "context": ".",
+    "target": "development"
+  },
+  "workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}",
+  "workspaceMount": "source=${localWorkspaceFolder},target=/workspaces/${localWorkspaceFolderBasename},type=bind",
+  "containerUser": "nonroot",
+  "remoteUser": "nonroot",
+  "updateRemoteUserUID": true,
+  "userEnvProbe": "none",
+  "runArgs": ["--userns=keep-id", "--security-opt=no-new-privileges"],
+  "shutdownAction": "stopContainer"
+}
