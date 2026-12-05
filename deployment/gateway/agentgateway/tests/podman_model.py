@@ -112,7 +112,7 @@ def initialized_bindings(
 
         netns = ""
 
-    spec = {
+    spec: dict[str, object] = {
         "root": {"readonly": True},
         "linux": {
             "namespaces": [{"type": "network", "path": f"/run/user/1000/netns/ns-{service}"}]
