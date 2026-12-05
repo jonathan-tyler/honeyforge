@@ -219,16 +219,20 @@ def model_network(
 
 
 def model_crun(state: Path, args: list[str], fault: str) -> int:
-    action, container_id = args
+    action, *options, container_id = args
     assert container_id in PIDS
 
     with (state / "oci-calls.jsonl").open("a") as log:
-        _ = log.write(json.dumps(args) + "\n")
+        _ = log.write(json.dumps([action, container_id]) + "\n")
 
     match action:
         case "create":
-            oci_file(state, container_id).parent.mkdir(parents=True)
+            bundle = oci_file(state, container_id).parent
+            assert options == ["--bundle", str(bundle), "--pid-file", str(bundle / "pidfile")]
+
+            bundle.mkdir(parents=True)
         case "state":
+            assert not options
             bundle = state if fault == "late-bundle" else oci_file(state, container_id).parent
 
             print(
@@ -242,6 +246,7 @@ def model_crun(state: Path, args: list[str], fault: str) -> int:
                 )
             )
         case "start":
+            assert not options
             (state / container_id / "started").touch()
         case _:
             raise AssertionError(f"Unexpected runtime call: {args}")
@@ -251,10 +256,15 @@ def model_crun(state: Path, args: list[str], fault: str) -> int:
 
 def call_checked_runtime(runtime: str, action: str, container_id: str) -> int:
     assert private_policy_path(runtime).is_file()
+    options: list[str] = []
+
+    if action == "create":
+        bundle = oci_file(Path(os.environ["MODEL_DIR"]), container_id).parent
+        options = ["--bundle", str(bundle), "--pid-file", str(bundle / "pidfile")]
 
     # Model a global runtime option for both the original command and its state read.
     return subprocess.run(
-        [runtime, "--root", "/modeled/oci/state", action, container_id], check=False
+        [runtime, "--root", "/modeled/oci/state", action, *options, container_id], check=False
     ).returncode
 
 
@@ -274,8 +284,9 @@ def main() -> int:
 
     if Path(sys.argv[0]).name == "readelf":
         assert raw_args == ["-n", str(state / "bin/podman")]
-        build = (
-            "unchecked" if fault_service == "build" else "e3060dad124cb92ec142eb56cd7e7a92a4823b0f"
+        checked_build = "e3060dad124cb92ec142eb56cd7e7a92a4823b0f"
+        build = {"build": "unchecked", "build-prefix": checked_build + "0"}.get(
+            fault_service, checked_build
         )
 
         print(f"Build ID: {build}")

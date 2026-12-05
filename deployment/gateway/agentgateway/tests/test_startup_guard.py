@@ -261,6 +261,7 @@ def test_late_change_cannot_enter_the_oci_workload(tmp_path: Path, role: str, fa
 
     assert any(container_id in call[1:] for call in start_calls(trace))
     assert result.returncode != 0
+    assert not any(call[:3] == ["container", "inspect", "--format"] for call in trace)
 
     expected = ["create"] if fault in {"late-reinit", "bypass-start"} else ["create", "state"]
 
@@ -270,8 +271,10 @@ def test_late_change_cannot_enter_the_oci_workload(tmp_path: Path, role: str, fa
 @pytest.mark.parametrize("role", ["gateway", "probe"])
 def test_initialization_must_use_the_checked_runtime(tmp_path: Path, role: str) -> None:
     result, trace = run_proof(tmp_path, f"{role}:bypass-init")
+    container_id = CONTAINERS[role]
 
-    assert ["container", "init", CONTAINERS[role]] in trace, result.stderr
+    assert ["container", "init", container_id] in trace, result.stderr
+    assert ["container", "inspect", container_id] not in trace
     assert result.returncode != 0
     assert_expected_starts(start_calls(trace), role)
 
@@ -319,7 +322,7 @@ def test_stopped_probe_with_zero_exit_is_terminal(tmp_path: Path) -> None:
     assert result.returncode == 0, result.stderr
 
 
-@pytest.mark.parametrize("provider", ["compose", "engine", "build"])
+@pytest.mark.parametrize("provider", ["compose", "engine", "build", "build-prefix"])
 def test_wrong_provider_is_refused_before_preparation(tmp_path: Path, provider: str) -> None:
     result, trace = run_proof(tmp_path, f"{provider}:wrong-version")
 

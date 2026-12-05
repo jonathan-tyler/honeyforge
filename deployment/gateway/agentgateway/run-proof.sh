@@ -180,10 +180,11 @@ start_checked() {
 podman_path=$(type -P podman)
 crun_path=$(type -P crun)
 build_notes=$(LC_ALL=C readelf -n "$podman_path")
+build_note='Build ID: e3060dad124cb92ec142eb56cd7e7a92a4823b0f'
 
 if [[ $(podman-compose --dry-run --version) != 'podman-compose version 1.6.0' ||
       $("$podman_path" --remote=false --version) != 'podman version 5.8.9' ||
-      $build_notes != *'Build ID: e3060dad124cb92ec142eb56cd7e7a92a4823b0f'* ]]; then
+      $build_notes$'\n' != *"$build_note"$'\n'* ]]; then
     printf 'The proof requires Podman Compose 1.6.0 and the checked Fedora Podman 5.8.9 build.\n' >&2
     exit 1
 fi
