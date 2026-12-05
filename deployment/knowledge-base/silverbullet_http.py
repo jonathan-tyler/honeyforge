@@ -67,7 +67,7 @@ class SilverBullet:
     def __init__(self, port: int) -> None:
         self.port = port
         self.origin = f"http://127.0.0.1:{port}"
-        self.cookie: SimpleCookie[str] = SimpleCookie()
+        self.cookie = SimpleCookie()
 
     def request(
         self,

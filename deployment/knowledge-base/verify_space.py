@@ -13,6 +13,12 @@ MEDIA = "media/field-mark.gif"
 EDIT = b"\nSmoke edit: the greenhouse key moved to the blue box.\n"
 
 
+def read_browser(server: SilverBullet, path: str, expected: bytes) -> None:
+    reply = server.request(f"/notes/.fs/{path}", browser=True)
+    reply.expect(200, "Read private content through signed-in browser HTTP")
+    require(reply.body == expected, f"Browser bytes differ: {path}")
+
+
 def read_note(server: SilverBullet, token: str, page: str, expected: bytes) -> str:
     read = server.call(token, "read", space=NOTES, page=page)
     require(not read.get("isError"), f"MCP could not read {page}")
@@ -26,18 +32,17 @@ def check_media(server: SilverBullet, token: str, expected: bytes) -> None:
     image = server.call(token, "read", space=NOTES, page=MEDIA)
     require(not image.get("isError"), "MCP could not read shared media")
 
-    blocks = image["content"]
-    require(isinstance(blocks, list) and len(blocks) == 1, "Expected one MCP image block")
-    block = as_object(cast(list[object], blocks)[0])
+    require(isinstance(image["content"], list), "Expected MCP content blocks")
+    blocks = cast(list[object], image["content"])
+    require(len(blocks) == 1, "Expected one MCP image block")
+    block = as_object(blocks[0])
 
     require(block["type"] == "image" and block["mimeType"] == "image/gif",
             "Unexpected MCP media type")
     require(base64.b64decode(as_text(block["data"]), validate=True) == expected,
             "MCP media differs")
 
-    browser = server.request(f"/notes/{MEDIA}", browser=True)
-    browser.expect(200, "Read media through signed-in browser HTTP")
-    require(browser.body == expected, "Browser media differs")
+    read_browser(server, MEDIA, expected)
 
 
 def verify_space(
@@ -54,7 +59,7 @@ def verify_space(
     decoy_note = (fixture / "decoy/decoy.md").read_bytes()
     media = base64.b64decode((fixture / f"notes/{MEDIA}.base64").read_bytes().strip())
 
-    anonymous_browser = server.request(f"/notes/{MEDIA}")
+    anonymous_browser = server.request(f"/notes/.fs/{MEDIA}")
     require(anonymous_browser.status in (302, 303, 307, 401, 403, 404)
             and media not in anonymous_browser.body, "Anonymous browser could read private media")
     anonymous_mcp = server.rpc("tools/call", {"name": "read", "arguments": {
@@ -69,6 +74,7 @@ def verify_space(
     browser = server.request("/notes/", browser=True, accept="text/html")
     browser.expect(200, "Open private space in a signed-in browser")
     require("text/html" in browser.headers.get("content-type", ""), "Expected browser HTML")
+    read_browser(server, "garden.md", garden)
 
     token = server.consent(NOTES, DECOY)
     init = server.rpc("initialize", {
@@ -119,6 +125,7 @@ def verify_space(
 
     read_note(server, token, "garden", edited)
     read_note(server, token, "observatory", observatory)
+    read_browser(server, "garden.md", edited)
     check_media(server, token, media)
 
     for relative, data in expected.items():
