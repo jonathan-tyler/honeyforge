@@ -167,6 +167,7 @@ def test_compose_has_only_private_project_resources(compose_config: dict[str, ob
         assert service["networks"] == attached
         assert service["labels"] == {OWNER: PROJECT}
         assert service["platform"] == "linux/amd64"
+        assert service["pull_policy"] == "never"
         assert service["read_only"] is True
         assert service["user"] == "65532:65532"
 

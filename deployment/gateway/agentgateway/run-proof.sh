@@ -20,7 +20,7 @@ export AGENTGATEWAY_FIXTURE_PROJECT="$project"
 # Keep host subscription mounts out of the fixture without changing host configuration.
 engine=(podman --remote=false --default-mounts-file=/dev/null)
 compose=(podman-compose "--podman-args=${engine[*]:1}" --in-pod=false --no-cleanup
-    --podman-run-args='--pull=never --image-volume=ignore --http-proxy=false --read-only-tmpfs=false'
+    --podman-run-args='--image-volume=ignore --http-proxy=false --read-only-tmpfs=false'
     --env-file /dev/null --file "$directory/compose.yaml" --project-name "$project" --profile proof)
 
 services=(gateway mcp-upstream model-upstream excluded-upstream)

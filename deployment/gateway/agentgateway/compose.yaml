@@ -1,5 +1,6 @@
 x-isolated: &isolated
   platform: linux/amd64
+  pull_policy: never
   user: "65532:65532"
   read_only: true
   cap_drop: [ALL]

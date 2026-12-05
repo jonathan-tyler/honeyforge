@@ -30,6 +30,8 @@ Run only when starting a disposable stack is authorized, from the local
 rootless Podman host, not from the command workspace. Use Podman 5.8.9 with
 Netavark and working container DNS on Linux amd64, Podman Compose 1.6.0, Bash,
 and jq. The digest-pinned images must already be local; the runner never pulls.
+The fixture sets `pull_policy: never` because Compose can try to pull before
+issuing `podman create`.
 Do not publish a port or attach other workloads to the fixture networks.
 
 ```sh

@@ -99,6 +99,7 @@ def test_only_initialized_and_inspected_ids_are_started(tmp_path: Path) -> None:
     # These are Podman argv from the real Compose process, not a Compose fake.
     creates = [call for call in trace if call[0] == "create"]
     assert len(creates) == 5
+    assert not any(call[0] in {"pull", "build", "pod", "run"} for call in trace)
 
     for call in creates:
         assert {
