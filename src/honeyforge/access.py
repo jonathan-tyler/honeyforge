@@ -11,9 +11,15 @@ TRANSPORT_LIMIT = 128 * 1024
 
 
 class AttentionAccess:
-    def __init__(self, app: ASGIApp, settings: AttentionSettings) -> None:
+    def __init__(
+        self,
+        app: ASGIApp,
+        settings: AttentionSettings,
+        control: tuple[str, ASGIApp] | None = None,
+    ) -> None:
         self._app = app
         self._settings = settings
+        self._control = control
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -41,6 +47,14 @@ class AttentionAccess:
         )
         token = self._settings.publish_token if is_mcp else self._settings.triage_token
         authorization = headers.get(b"authorization", [])
+        app = self._app
+
+        if is_mcp and self._control is not None and len(authorization) == 1:
+            control_token, control_app = self._control
+
+            if secrets.compare_digest(authorization[0], f"Bearer {control_token}".encode("ascii")):
+                token = control_token
+                app = control_app
 
         if (
             not (is_mcp or is_triage)
@@ -87,4 +101,4 @@ class AttentionAccess:
         async def replay() -> Message:
             return {"type": "http.request", "body": bytes(body), "more_body": False}
 
-        await self._app(scope, replay, send)
+        await app(scope, replay, send)

@@ -88,3 +88,74 @@ before removing those exact resources. Do not prune shared engine state.
 The [Docker guide](https://docs.silverbullet.md/Administration/Server/Docker)
 and [MCP guide](https://docs.silverbullet.md/Integrations/MCP) describe the
 upstream interfaces.
+
+## Configure HoneyForge read access
+
+Knowledge Base is disabled when none of these settings are present. To enable
+it, set all three alongside the existing Attention settings:
+
+- `KNOWLEDGE_BASE_SPACE_URL`: The private SilverBullet space URL, including its
+  space prefix, for example `https://silverbullet.internal/notes`. Use HTTPS
+  outside an isolated local network.
+- `KNOWLEDGE_BASE_READER_TOKEN`: A SilverBullet HTTP API token for a dedicated,
+  non-admin identity with `read` membership in only the intended private
+  space. SilverBullet applies the identity's space permissions; the token
+  itself does not encode a space or role. Do not use an admin token or a native
+  MCP OAuth token.
+- `KNOWLEDGE_BASE_CONTROL_TOKEN`: A separate HoneyForge bearer credential for the
+  Control client. It must differ from the provider and both Attention credentials.
+
+Control uses the existing `/mcp` endpoint. `search_knowledge_base` searches page
+text and returns distinct note references. Pass a reference unchanged to
+`read_knowledge_base_note` to read exact Markdown and the paths and media types
+of existing relative Markdown images. The result does not include image bytes,
+provider URLs, or provider credentials. The read tools distinguish refused
+access, a missing note, and upstream unavailability. Attention clients keep
+their existing tools and cannot call these read tools.
+
+Search uses up to 40 provider hits before deduplicating. Provider responses are
+limited to 1 MiB and notes can resolve up to 16 distinct local images.
+
+## Verify HoneyForge over MCP
+
+Use the private Podman setup above and `jq`. Start a new command workspace on
+its own Podman bridge so the runner can temporarily attach it to the fixture's
+internal network. Do not publish command workspace ports.
+
+```sh
+config="$PWD/.devcontainer/knowledge-base/devcontainer.json"
+subject="knowledge-base-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
+"$KB_ENGINE" network create --label "local.knowledge-base.dev=$subject" "$subject"
+override="$(mktemp)"
+jq --arg network "$subject" '.runArgs += ["--network=" + $network]' "$config" > "$override"
+devcontainer up --workspace-folder "$PWD" --config "$config" --override-config "$override" \
+  --docker-path "$KB_ENGINE" --docker-compose-path /usr/sbin/podman-compose \
+  --id-label "devcontainer.local_folder=$PWD" --id-label "local.knowledge-base.dev=$subject"
+rm -- "$override"
+```
+
+Use the full `containerId` from `up` as `container`. In that workspace, install
+the project's pinned `uv` and locked dependencies, then run the proof from the
+host:
+
+```sh
+"$KB_ENGINE" exec --workdir "/workspaces/$(basename "$PWD")" "$container" sh -ec '
+  python3 -m pip --isolated install --user --require-hashes \
+    -r .devcontainer/attention-inbox/uv-requirements.txt
+  export PATH="$HOME/.local/bin:$PATH"
+  "$HOME/.local/bin/uv" sync --locked
+'
+python3 -B deployment/knowledge-base/verify_mcp.py "$container"
+```
+
+The runner provisions a synthetic reader, checks SilverBullet's access
+boundaries, exercises the running HoneyForge endpoint with a FastMCP client,
+then independently reads back the notes, decoy, and image from the fixture
+volume. It removes its fixture container, network, and volume. Stop the command
+workspace separately and remove its dedicated bridge:
+
+```sh
+"$KB_ENGINE" stop "$container"
+"$KB_ENGINE" network disconnect "$subject" "$container"
+"$KB_ENGINE" network rm "$subject"
+```

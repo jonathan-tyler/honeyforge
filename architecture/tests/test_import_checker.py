@@ -27,6 +27,22 @@ def source(root: Path, module: str, content: str) -> None:
             "restricted component factory",
         ),
         (
+            "honeyforge.mcp.knowledge_base",
+            "from honeyforge.components.knowledge_base.knowledge_base_component_factories "
+            "import create",
+            "restricted component factory",
+        ),
+        (
+            "honeyforge.mcp.knowledge_base",
+            "from honeyforge.components.knowledge_base._infrastructure.silverbullet import Client",
+            "consumer deep import",
+        ),
+        (
+            "honeyforge.components.knowledge_base._core.notes",
+            "import httpx",
+            "core-to-infrastructure/framework",
+        ),
+        (
             "honeyforge.components.attention_inbox._core.policy",
             "from .._infrastructure import sqlite_store",
             "core-to-infrastructure",

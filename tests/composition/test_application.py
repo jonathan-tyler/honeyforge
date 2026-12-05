@@ -188,6 +188,31 @@ def test_invalid_configuration_fails_closed(tmp_path: Path, values: dict[str, st
         create_application(settings)
 
 
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"KNOWLEDGE_BASE_SPACE_URL": ""},
+        {"KNOWLEDGE_BASE_SPACE_URL": "https://secret@private.test/notes"},
+        {"KNOWLEDGE_BASE_READER_TOKEN": ""},
+        {"KNOWLEDGE_BASE_CONTROL_TOKEN": ""},
+        {"KNOWLEDGE_BASE_CONTROL_TOKEN": "publish-secret"},
+        {"KNOWLEDGE_BASE_CONTROL_TOKEN": "read-secret"},
+        {"KNOWLEDGE_BASE_CONTROL_TOKEN": "fixture-reader"},
+    ],
+)
+def test_knowledge_base_requires_complete_distinct_read_access(
+    tmp_path: Path, overrides: dict[str, str]
+) -> None:
+    settings = environment(tmp_path) | {
+        "KNOWLEDGE_BASE_SPACE_URL": "https://private.test/notes",
+        "KNOWLEDGE_BASE_READER_TOKEN": "fixture-reader",
+        "KNOWLEDGE_BASE_CONTROL_TOKEN": "fixture-control",
+    }
+
+    with pytest.raises(ConfigurationError, match="^invalid_configuration$"):
+        create_application(settings | overrides)
+
+
 def test_validation_storage_and_transport_failures_are_safe(tmp_path: Path) -> None:
     settings = environment(tmp_path)
 

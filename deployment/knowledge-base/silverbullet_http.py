@@ -73,6 +73,7 @@ class SilverBullet:
         self,
         route: str,
         *,
+        method: str | None = None,
         data: dict[str, object] | None = None,
         form: dict[str, str] | None = None,
         browser: bool = False,
@@ -101,7 +102,9 @@ class SilverBullet:
         connection = HTTPConnection("127.0.0.1", self.port, timeout=5)
 
         try:
-            connection.request("POST" if body is not None else "GET", route, body, headers)
+            connection.request(
+                method or ("POST" if body is not None else "GET"), route, body, headers
+            )
             response = connection.getresponse()
 
             if browser:

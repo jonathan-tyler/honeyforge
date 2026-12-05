@@ -8,12 +8,16 @@ APPLICATION = "honeyforge"
 COMPONENTS = f"{APPLICATION}.components."
 INBOX = f"{COMPONENTS}attention_inbox"
 INBOX_STORAGE = f"{INBOX}._infrastructure"
-FACTORY = "attention_inbox_component_factories"
+KNOWLEDGE_BASE = f"{COMPONENTS}knowledge_base"
 FACTORY_CONSUMERS = {
-    f"{APPLICATION}.composition",
-    f"{INBOX}.tests.conftest",
-    f"{INBOX}.tests.test_construction",
+    f"{INBOX}.attention_inbox_component_factories": {
+        f"{APPLICATION}.composition",
+        f"{INBOX}.tests.conftest",
+        f"{INBOX}.tests.test_construction",
+    },
+    f"{KNOWLEDGE_BASE}.knowledge_base_component_factories": {f"{APPLICATION}.composition"},
 }
+KNOWLEDGE_BASE_CORE_LIBRARIES = {"markdown_it", "markdown_it.token", "urllib.parse"}
 CORE_LIBRARIES = {
     "__future__",
     "collections",
@@ -97,8 +101,8 @@ def check(source_root: Path, consumer_roots: tuple[Path, ...] = ()) -> list[str]
                 target_owner = component(target)
                 violation = None
 
-                if target.rsplit(".", 1)[-1] == FACTORY:
-                    if name not in FACTORY_CONSUMERS:
+                if target in FACTORY_CONSUMERS:
+                    if name not in FACTORY_CONSUMERS[target]:
                         violation = "restricted component factory"
                 elif target_owner and target != target_owner and owner != target_owner:
                     violation = "consumer deep import"
@@ -111,14 +115,18 @@ def check(source_root: Path, consumer_roots: tuple[Path, ...] = ()) -> list[str]
                     violation = "component-to-host edge"
 
                 if owner and "._core" in name and violation is None:
+                    allowed_library = target.split(".")[0] in CORE_LIBRARIES or (
+                        owner == KNOWLEDGE_BASE and target in KNOWLEDGE_BASE_CORE_LIBRARIES
+                    )
+
                     if (
                         "._infrastructure" in target
-                        or target.endswith(FACTORY)
-                        or not (target.split(".")[0] in CORE_LIBRARIES or target_owner)
+                        or target in FACTORY_CONSUMERS
+                        or not (allowed_library or target_owner)
                     ):
                         violation = "core-to-infrastructure/framework edge"
 
-                if owner and "._infrastructure" in name and target.endswith(FACTORY):
+                if owner and "._infrastructure" in name and target in FACTORY_CONSUMERS:
                     violation = "adapter-to-factory edge"
 
                 if (

@@ -1,7 +1,8 @@
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Self
+from urllib.parse import urlsplit
 
 
 class ConfigurationError(Exception):
@@ -43,3 +44,50 @@ class AttentionSettings:
             raise ConfigurationError("invalid_configuration")
 
         return cls(Path(path), publish, triage, hosts)
+
+
+@dataclass(frozen=True)
+class KnowledgeBaseSettings:
+    space_url: str = field(repr=False)
+    reader_token: str = field(repr=False)
+    control_token: str = field(repr=False)
+
+    @classmethod
+    def from_environment(
+        cls, values: Mapping[str, str], attention: AttentionSettings
+    ) -> Self | None:
+        keys = (
+            "KNOWLEDGE_BASE_SPACE_URL",
+            "KNOWLEDGE_BASE_READER_TOKEN",
+            "KNOWLEDGE_BASE_CONTROL_TOKEN",
+        )
+
+        if not any(key in values for key in keys):
+            return None
+
+        url, reader, control = (values.get(key, "") for key in keys)
+
+        try:
+            parsed = urlsplit(url)
+            port = parsed.port
+        except ValueError:
+            raise ConfigurationError("invalid_configuration") from None
+
+        if (
+            not url.isascii()
+            or any(ord(char) <= 32 or ord(char) == 127 for char in url)
+            or any(char in url for char in "\\?#")
+            or parsed.scheme not in {"http", "https"}
+            or not parsed.hostname
+            or parsed.username is not None
+            or port == 0
+            or any(part in {".", ".."} for part in parsed.path.split("/"))
+            or not all(
+                token and all(33 <= ord(char) <= 126 for char in token)
+                for token in (reader, control)
+            )
+            or len({reader, control, attention.publish_token, attention.triage_token}) != 4
+        ):
+            raise ConfigurationError("invalid_configuration")
+
+        return cls(url, reader, control)
