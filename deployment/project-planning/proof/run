@@ -434,6 +434,11 @@ verify_stack() {
   fi
 
   start_openproject init >/dev/null
+
+  if [[ $selected == all || $selected == egress ]]; then
+    verify_workload_policies startup
+  fi
+
   wait_for_ui
 
   if [[ $selected == all || $selected == egress ]]; then

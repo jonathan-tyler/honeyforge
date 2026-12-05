@@ -110,9 +110,11 @@ bash proof/run all
   failure does not count as TCP denial.
 - `egress`: inspect the keeper namespaces before workload startup, then observe
   default-deny policies and routes directly in the web, worker, and database
-  namespaces during the job phase and at steady state. Observe private PostgreSQL
-  TCP, a persisted API write, and a completed background job. Pair TCP, UDP, and
-  DNS route denials with independently reachable peer and simulated-public
+  namespaces just after workload start, after the designated job is enqueued,
+  and at steady state. Observe private PostgreSQL TCP, a persisted API write,
+  and a completed background job. The job-phase observation does not establish
+  that the designated job was executing concurrently. Pair TCP, UDP, and DNS
+  route denials with independently reachable peer and simulated-public
   receivers, then distinguish route denials from firewall drops on the database
   link, including UDP port 53.
 - `replacement`: replace both web and database containers without reseeding.

@@ -102,8 +102,11 @@ engine_call() {
 
       case "$*" in
         'ip -4 route show default'|'ip -6 route show default')
-          if [[ $SCENARIO == workload-route && $namespace == /proc/1206/ns/net ]]; then
-            printf 'default via 192.0.2.1\n'
+          if [[ $namespace == /proc/1206/ns/net ]]; then
+            if [[ $SCENARIO == startup-workload-route ]] ||
+              { [[ $SCENARIO == workload-route ]] && grep -Fxq 'Job queued' "$CALLS"; }; then
+              printf 'default via 192.0.2.1\n'
+            fi
           fi
           ;;
         'ip -4 route get 192.0.2.6'|'nft -f -'|'nft list table inet durable_memory') ;;
@@ -430,6 +433,9 @@ run_case echo-lost egress 77 ''
 ! grep -Fxq 'Database started' "$scratch/calls" || exit 1
 run_case unexpected-delivery egress 1 'A receiver observed traffic'
 ! grep -Fxq 'Database started' "$scratch/calls" || exit 1
+run_case startup-workload-route egress 1 'unexpectedly has a default route'
+grep -Fxq 'Application started' "$scratch/calls"
+! grep -Fxq 'Browser: api-write' "$scratch/calls" || exit 1
 run_case workload-route egress 1 'unexpectedly has a default route'
 grep -Fxq 'Job queued' "$scratch/calls"
 ! grep -Fxq 'Job persisted' "$scratch/calls" || exit 1
