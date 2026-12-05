@@ -6,7 +6,8 @@ provider, or real credentials.
 
 ## Validate without starting containers
 
-From this directory in a Python 3.13 command environment, run:
+From this directory in the socket-free
+[Agentgateway command workspace](../../../gateway/docs/development.md), run:
 
 ```sh
 uv --no-config run --no-project --with podman-compose==1.5.0 \
@@ -15,19 +16,21 @@ uv --no-config run --no-project --with podman-compose==1.5.0 \
 bash -n run-proof.sh
 ```
 
-The tests parse the rendered Compose model without an engine and check the
-expected listener, routes, credentials, and resource bindings. With the
+The tests check the listener, route grants, and Compose model, then exercise
+both startup guards against a simulated Podman command interface. The tests
+show call ordering and refusal on bad readback, not real container bindings
+or listener behavior. With the
 [v1.8.1 Linux release binary](https://github.com/agentgateway/agentgateway/releases/tag/v1.8.1)
 on `PATH`, also run `agentgateway --validate-only -f config.yaml` to validate
 against Agentgateway itself. Neither check demonstrates live enforcement.
 
 ## Run the private proof
 
-Run only when starting a disposable stack is authorized. Use local rootless
-Podman with Netavark and working container DNS on Linux amd64, Podman Compose
-1.5 or later, Bash, and jq. The required digest-pinned images must be available
-locally or pullable from the specified registries. Do not publish a port or
-attach other workloads to the fixture networks.
+Run only when starting a disposable stack is authorized, from the local
+rootless Podman host, not from the command workspace. Use Podman 5.8 with
+Netavark and working container DNS on Linux amd64, Podman Compose 1.5.0, Bash,
+and jq. The digest-pinned images must already be local; the runner never pulls.
+Do not publish a port or attach other workloads to the fixture networks.
 
 ```sh
 ./run-proof.sh --run-private-proof
@@ -37,6 +40,12 @@ attach other workloads to the fixture networks.
   protected targets use the private `routes` network. Only the probe can reach
   both `routes` and the separate `excluded` network. The only listener clients
   use is `http://gateway:8080` inside the project.
+- Compose only creates the containers. Podman initializes each workload
+  without starting it. The runner checks the initialized container's mounts
+  and private network attachments against the fixture allowlist and starts only
+  the inspected IDs. It checks the one-off probe separately before attaching
+  to its start. If Podman cannot supply a usable OCI spec or network readback,
+  the runner fails closed; a Compose render is not a substitute.
 - With `fixture-mcp-only`, the probe initializes MCP, lists `fixture_identity`,
   and checks for `fixture-mcp-reply`. With `fixture-chat-only`, it requests
   `fixture-model` and checks for `fixture-model-reply`. In each case it checks
