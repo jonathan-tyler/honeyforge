@@ -189,6 +189,15 @@ def main() -> int:
             container_id = names[name]
             assert (state / container_id).is_dir()
             print(container_id)
+        case [
+            "container",
+            "inspect",
+            "--format",
+            "{{.State.Status}} {{.State.ExitCode}}",
+            container_id,
+        ]:
+            assert container_id == CONTAINERS["probe"]
+            print("running 0" if fault == "unfinished" else "exited 0")
         case ["container", "init", container_id]:
             assert (state / container_id).is_dir()
             bundle = state / container_id / "userdata"

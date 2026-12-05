@@ -137,3 +137,15 @@ def test_attached_probe_failure_is_not_a_passing_proof(tmp_path: Path) -> None:
 
     assert ["start", "--attach", CONTAINERS["probe"]] in trace
     assert result.returncode == 23
+
+
+def test_successful_attach_without_probe_exit_is_not_a_passing_proof(tmp_path: Path) -> None:
+    result, trace = run_proof(tmp_path, "probe:unfinished")
+    probe_id = CONTAINERS["probe"]
+    attached = trace.index(["start", "--attach", probe_id])
+    read_exit = trace.index(
+        ["container", "inspect", "--format", "{{.State.Status}} {{.State.ExitCode}}", probe_id]
+    )
+
+    assert attached < read_exit
+    assert result.returncode != 0

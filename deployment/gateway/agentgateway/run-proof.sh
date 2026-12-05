@@ -170,4 +170,12 @@ podman --remote=false start "${service_ids[@]}"
 probe_id=$(container_id probe)
 networks=$(inspect_networks)
 guard_start probe "$probe_id" "$networks"
-podman --remote=false start --attach "$probe_id"
+podman --remote=false start --attach "$probe_id" </dev/null
+
+probe_exit=$(podman --remote=false container inspect \
+    --format '{{.State.Status}} {{.State.ExitCode}}' "$probe_id")
+
+if [[ $probe_exit != 'exited 0' ]]; then
+    printf 'Probe %s did not reach a successful exit: %s\n' "$probe_id" "$probe_exit" >&2
+    exit 1
+fi

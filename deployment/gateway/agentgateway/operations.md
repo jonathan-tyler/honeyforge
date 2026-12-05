@@ -44,8 +44,9 @@ Do not publish a port or attach other workloads to the fixture networks.
   without starting it. The runner checks the initialized container's mounts
   and private network attachments against the fixture allowlist and starts only
   the inspected IDs. It checks the one-off probe separately before attaching
-  to its start. If Podman cannot supply a usable OCI spec or network readback,
-  the runner fails closed; a Compose render is not a substitute.
+  to its start and requires the probe to exit successfully. If Podman cannot
+  supply a usable OCI spec or network readback, the runner fails closed; a
+  Compose render is not a substitute.
 - With `fixture-mcp-only`, the probe initializes MCP, lists `fixture_identity`,
   and checks for `fixture-mcp-reply`. With `fixture-chat-only`, it requests
   `fixture-model` and checks for `fixture-model-reply`. In each case it checks
