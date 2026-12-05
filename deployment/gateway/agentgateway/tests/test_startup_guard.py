@@ -197,6 +197,7 @@ def test_only_initialized_and_inspected_ids_are_started(tmp_path: Path) -> None:
         "writable-mount",
         "extra-mount",
         "oci-hook",
+        "spec-changed-since-init",
         "missing-network",
         "no-endpoint",
         "wrong-network-id",

@@ -65,7 +65,16 @@ case $action in
         # Only explicit init gets a one-use create permit. Podman start must never reinit.
         [[ $id =~ ^[a-f0-9]{64}$ && -f $policy/$id.init ]] || refuse 'no init permit'
         check_policy || exit "$?"
+        [[ ${2:-} == --bundle && ${3:-} == /*/"$id"/userdata ]] ||
+            refuse 'unexpected conmon bundle'
         rm -- "$policy/$id.init"
+
+        oci="$3/config.json"
+        [[ -f $oci && ! -L $oci ]] || refuse 'missing OCI configuration for initialization'
+        spec=$(< "$oci")
+        digest=$(printf '%s' "$spec" | sha256sum)
+
+        (set -o noclobber; printf '%s\n%s\n' "$oci" "${digest%% *}" > "$policy/$id.initialized")
         ;;
     start)
         id=${2:-}

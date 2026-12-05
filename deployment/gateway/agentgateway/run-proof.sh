@@ -21,7 +21,7 @@ services=(gateway mcp-upstream model-upstream excluded-upstream)
 
 dispose_policy() {
     rm -f -- "$policy/runtime" "$policy/checked-state.jq" "$policy/crun" \
-        "$policy/"*.{init,start,started} || return "$?"
+        "$policy/"*.{init,initialized,start,started} || return "$?"
     rmdir -- "$policy/hooks" "$policy/cdi" "$policy" || {
         printf 'Check retained policy directory: %s\n' "$policy" >&2
         return 1
@@ -128,7 +128,7 @@ prepare_container() {
     (set -o noclobber; : > "$policy/$id.init") || return "$?"
     "${engine[@]}" container init "$id" >&2 || return "$?"
 
-    if [[ -e $policy/$id.init ]]; then
+    if [[ -e $policy/$id.init || ! -f $policy/$id.initialized ]]; then
         printf 'Initialization bypassed the checked OCI runtime for %s\n' "$id" >&2
         return 1
     fi
@@ -154,6 +154,11 @@ guard_start() {
         jq -ecs --arg project "$project" --arg service "$service" \
             --arg id "$id" --arg directory "$directory" --argjson networks "$networks" \
             -f "$directory/bindings.jq") || return "$?"
+
+    if [[ $(< "$policy/$id.initialized") != "$oci"$'\n'"${digest%% *}" ]]; then
+        printf 'OCI configuration differs from initialization for %s (%s)\n' "$service" "$id" >&2
+        return 1
+    fi
 
     (set -o noclobber; jq -ec --arg oci "$oci" --arg digest "${digest%% *}" \
         '{pid, $oci, $digest}' <<< "$bindings" > "$policy/$id.start") || return "$?"

@@ -18,6 +18,7 @@ CONTAINERS = {
     "excluded-upstream": "4" * 64,
     "probe": "5" * 64,
 }
+ROLES_BY_ID = {container_id: role for role, container_id in CONTAINERS.items()}
 NETWORKS = {"routes": "a" * 64, "excluded": "b" * 64}
 PIDS = {container_id: index for index, container_id in enumerate(CONTAINERS.values(), 100)}
 
@@ -118,8 +119,11 @@ def initialized_bindings(
         },
         "mounts": mounts,
     }
+
     if fault == "oci-hook":
         spec["hooks"] = {"prestart": [{"path": "/unapproved-hook"}]}
+    elif fault == "spec-changed-since-init":
+        spec["annotations"] = {"example.fixture-state": "changed"}
 
     if fault == "absent-oci-file":
         oci.unlink(missing_ok=True)
@@ -229,8 +233,7 @@ def model_crun(state: Path, args: list[str], fault: str) -> int:
         case "create":
             bundle = oci_file(state, container_id).parent
             assert options == ["--bundle", str(bundle), "--pid-file", str(bundle / "pidfile")]
-
-            bundle.mkdir(parents=True)
+            assert oci_file(state, container_id).is_file()
         case "state":
             assert not options
             bundle = state if fault == "late-bundle" else oci_file(state, container_id).parent
@@ -376,10 +379,16 @@ def main() -> int:
         case ["container", "init", container_id]:
             assert (state / container_id).is_dir()
             assert (state / container_id / "runtime").read_text() == runtime
+            service = ROLES_BY_ID[container_id]
+            issue = fault if fault_service == service else ""
 
-            if CONTAINERS.get(fault_service) == container_id and fault == "bypass-init":
+            if issue == "bypass-init":
                 return 0
 
+            # Podman writes the bundle before conmon calls the OCI runtime.
+            oci_file(state, container_id).parent.mkdir(parents=True)
+            init_issue = "" if issue in {"absent-oci-file", "spec-changed-since-init"} else issue
+            _ = initialized_bindings(state, project, service, container_id, init_issue)
             exit_code = call_checked_runtime(runtime, "create", container_id)
 
             if exit_code != 0:
@@ -389,7 +398,7 @@ def main() -> int:
         case ["container", "inspect", subject]:
             container_id = names.get(subject, subject)
             assert (state / container_id).is_dir()
-            service = next(role for role, key in CONTAINERS.items() if key == container_id)
+            service = ROLES_BY_ID[container_id]
             issue = fault if fault_service == service else ""
             inspected: dict[str, object] = {
                 "Id": container_id,

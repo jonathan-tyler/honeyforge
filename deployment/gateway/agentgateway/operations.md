@@ -47,7 +47,9 @@ Do not publish a port or attach other workloads to the fixture networks.
 - Compose only creates the containers. Every Podman invocation uses an empty
   default mount file and private empty directories for OCI hooks and CDI
   specs. The checked OCI runtime permits a single create for each explicit
-  initialization; start cannot silently reinitialize a container.
+  initialization and records its OCI bundle path and configuration digest.
+  Start cannot silently reinitialize a container or approve a configuration
+  that differs from the one presented for initialization.
 - Both start modes require the checked runtime to match the exact ID,
   initialized PID, bundle path, and checked OCI configuration before handing
   off to crun. The runner also checks the mounted sources and exact private
