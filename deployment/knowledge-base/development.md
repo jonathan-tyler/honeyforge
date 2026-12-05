@@ -116,6 +116,57 @@ their existing tools and cannot call these read tools.
 Search uses up to 40 provider hits before deduplicating. Provider responses are
 limited to 1 MiB and notes can resolve up to 16 distinct local images.
 
+## Opt in to note changes
+
+Keep the read settings above. To enable note changes, set both
+`KNOWLEDGE_BASE_WRITER_TOKEN` and `KNOWLEDGE_BASE_WRITE_CONTROL_TOKEN`. Use a
+non-admin SilverBullet identity with `write` membership only in the intended
+private space and a separate HoneyForge bearer for the writing Control client.
+All provider, Control, and Attention credentials must be distinct. The
+read-only Control bearer still sees only search and read at `/mcp`.
+
+1. Call `preview_knowledge_base_note_change` with a note `reference` and one
+   `change`: `create` takes `markdown`; `edit_body` takes exact `before` and
+   `after` text (the original must occur once in the body); `link_media` takes
+   the space-relative `media_reference` of an existing image.
+2. Show the User the reference, expected state (`expected_sha256`, or `null`
+   for an absent note), and exact delta. `offset` counts characters from the
+   start of the Markdown. Preview does not change the note.
+3. Obtain actual User confirmation of that preview before calling
+   `apply_knowledge_base_note_change` with its `reference` and `preview_id`.
+   One apply attempt consumes the preview. Previews expire after five minutes,
+   are limited to 32 at a time, and are not shared across processes or restarts.
+   A preview ID binds a change; it is not evidence of User consent.
+4. Check the returned Markdown (`verified` means independent readback matched).
+   `refused` means the request or its authority did not allow the write; `stale`
+   means the required note state no longer holds. For an `uncertain` result,
+   reread the note before deciding what to do. Never resend the apply to
+   resolve an uncertain outcome.
+
+Changes target ordinary Markdown notes in the configured space, not hidden or
+configuration/library paths. Body edits leave existing frontmatter untouched,
+and note changes do not support executable SilverBullet blocks. The Markdown for
+a change is bounded to 128 KiB. Linking inserts a relative Markdown image
+reference; it does not mutate or copy the image. Previewing an already-linked
+image produces an empty delta.
+
+Use writes only with the verified SilverBullet `3.0.1` conditional file API. The
+[HTTP File API](https://github.com/silverbulletmd/silverbullet/blob/3.0.1/docs/Integrations/HTTP%20API.md)
+uses `If-None-Match: *` for creation and `If-Match: "sha256:<hex>"` for changes to
+existing content. The adapter requests an octet-stream ETag and verifies it
+against the exact stored Markdown; it does not substitute the typed browser
+ETag. It sends the precondition on the write itself. It maps HTTP 412 to
+`stale`, never to an unconditional retry.
+
+The [provider's per-path guard](https://github.com/silverbulletmd/silverbullet/blob/3.0.1/server/src/handlers/fs.rs)
+serializes the conditional check with coordinated mutations of that path in the
+same server process. The fixture proof checks both absence and content guards
+with intervening HTTP writes. This is not a cross-process or filesystem lock,
+does not detect intervening changes that restore identical bytes, and does not
+make note and media checks a multi-file transaction. It does not cover recursive
+folder operations that bypass the file's lock. The HTTP API does not attest to
+its version or capabilities; verify the backend before enabling writes.
+
 ## Verify HoneyForge over MCP
 
 Use the private Podman setup above and `jq`. Start a new command workspace on
@@ -148,11 +199,14 @@ host:
 python3 -B deployment/knowledge-base/verify_mcp.py "$container"
 ```
 
-The runner provisions a synthetic reader, checks SilverBullet's access
-boundaries, exercises the running HoneyForge endpoint with a FastMCP client,
-then independently reads back the notes, decoy, and image from the fixture
-volume. It removes its fixture container, network, and volume. Stop the command
-workspace separately and remove its dedicated bridge:
+The runner provisions separate synthetic read and write grants, checks
+SilverBullet's access boundaries, and exercises the running HoneyForge endpoint
+with a FastMCP client. Its preview/apply sequence is synthetic, not actual
+User confirmation. It checks that both an intervening create and an intervening
+edit survive stale apply. An independent read of the fixture volume checks exact
+Markdown, the untouched decoy, and the shared image's hash and count. The runner
+removes its fixture container, network, and volume. Stop the command workspace
+separately and remove its dedicated bridge:
 
 ```sh
 "$KB_ENGINE" stop "$container"

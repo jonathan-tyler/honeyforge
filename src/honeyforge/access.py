@@ -15,11 +15,11 @@ class AttentionAccess:
         self,
         app: ASGIApp,
         settings: AttentionSettings,
-        control: tuple[str, ASGIApp] | None = None,
+        control_grants: tuple[tuple[str, ASGIApp], ...] = (),
     ) -> None:
         self._app = app
         self._settings = settings
-        self._control = control
+        self._control_grants = control_grants
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -49,12 +49,14 @@ class AttentionAccess:
         authorization = headers.get(b"authorization", [])
         app = self._app
 
-        if is_mcp and self._control is not None and len(authorization) == 1:
-            control_token, control_app = self._control
-
-            if secrets.compare_digest(authorization[0], f"Bearer {control_token}".encode("ascii")):
-                token = control_token
-                app = control_app
+        if is_mcp and len(authorization) == 1:
+            for control_token, control_app in self._control_grants:
+                if secrets.compare_digest(
+                    authorization[0], f"Bearer {control_token}".encode("ascii")
+                ):
+                    token = control_token
+                    app = control_app
+                    break
 
         if (
             not (is_mcp or is_triage)

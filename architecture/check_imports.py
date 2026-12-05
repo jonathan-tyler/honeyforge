@@ -17,7 +17,13 @@ FACTORY_CONSUMERS = {
     },
     f"{KNOWLEDGE_BASE}.knowledge_base_component_factories": {f"{APPLICATION}.composition"},
 }
-KNOWLEDGE_BASE_CORE_LIBRARIES = {"markdown_it", "markdown_it.token", "urllib.parse"}
+KNOWLEDGE_BASE_CORE_LIBRARIES = {
+    "markdown_it",
+    "markdown_it.token",
+    "threading",
+    "time",
+    "urllib.parse",
+}
 CORE_LIBRARIES = {
     "__future__",
     "collections",

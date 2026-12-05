@@ -2,7 +2,10 @@ import json
 import sqlite3
 import subprocess
 import sys
+from hashlib import sha256
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from threading import Thread
 from typing import cast
 
 import pytest
@@ -22,11 +25,13 @@ def environment(tmp_path: Path) -> dict[str, str]:
     }
 
 
-def rpc(client: TestClient, method: str, params: dict[str, object]) -> dict[str, object]:
+def rpc(
+    client: TestClient, method: str, params: dict[str, object], token: str = "publish-secret"
+) -> dict[str, object]:
     response = client.post(
         "/mcp",
         headers={
-            "Authorization": "Bearer publish-secret",
+            "Authorization": f"Bearer {token}",
             "Accept": "application/json, text/event-stream",
             "MCP-Protocol-Version": "2025-11-25",
         },
@@ -211,6 +216,124 @@ def test_knowledge_base_requires_complete_distinct_read_access(
 
     with pytest.raises(ConfigurationError, match="^invalid_configuration$"):
         create_application(settings | overrides)
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"KNOWLEDGE_BASE_WRITER_TOKEN": "fixture-writer"},
+        {"KNOWLEDGE_BASE_WRITE_CONTROL_TOKEN": "fixture-writer-control"},
+        {
+            "KNOWLEDGE_BASE_WRITER_TOKEN": "fixture-reader",
+            "KNOWLEDGE_BASE_WRITE_CONTROL_TOKEN": "fixture-writer-control",
+        },
+        {
+            "KNOWLEDGE_BASE_WRITER_TOKEN": "fixture-writer",
+            "KNOWLEDGE_BASE_WRITE_CONTROL_TOKEN": "fixture-control",
+        },
+        {
+            "KNOWLEDGE_BASE_WRITER_TOKEN": "fixture-writer",
+            "KNOWLEDGE_BASE_WRITE_CONTROL_TOKEN": "publish-secret",
+        },
+        {
+            "KNOWLEDGE_BASE_WRITER_TOKEN": "fixture-writer",
+            "KNOWLEDGE_BASE_WRITE_CONTROL_TOKEN": "read-secret",
+        },
+        {"KNOWLEDGE_BASE_WRITER_TOKEN": "same", "KNOWLEDGE_BASE_WRITE_CONTROL_TOKEN": "same"},
+        {
+            "KNOWLEDGE_BASE_WRITER_TOKEN": "valid",
+            "KNOWLEDGE_BASE_WRITE_CONTROL_TOKEN": "invalid grant",
+        },
+        {
+            "KNOWLEDGE_BASE_WRITER_TOKEN": "fixture-writer",
+            "KNOWLEDGE_BASE_WRITE_CONTROL_TOKEN": "fixture-writer-control",
+            "KNOWLEDGE_BASE_SPACE_URL": "",
+        },
+    ],
+)
+def test_knowledge_base_write_requires_two_distinct_optional_grants(
+    tmp_path: Path, overrides: dict[str, str]
+) -> None:
+    settings = environment(tmp_path) | {
+        "KNOWLEDGE_BASE_SPACE_URL": "https://private.test/notes",
+        "KNOWLEDGE_BASE_READER_TOKEN": "fixture-reader",
+        "KNOWLEDGE_BASE_CONTROL_TOKEN": "fixture-control",
+    }
+
+    with pytest.raises(ConfigurationError, match="^invalid_configuration$"):
+        create_application(settings | overrides)
+
+
+def test_acknowledged_write_with_different_readback_is_uncertain_and_never_retried(
+    tmp_path: Path,
+) -> None:
+    writes: list[tuple[str | None, bytes]] = []
+    confirmed = b"# A synthetic note\n"
+    competing = b"# A later synthetic edit\n"
+
+    class Provider(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            if self.path != "/notes/.fs/field.md" or not writes:
+                self.send_error(404)
+                return
+
+            self.send_response(200)
+            self.send_header("Content-Type", "text/markdown")
+            self.end_headers()
+            self.wfile.write(competing)
+
+        def do_PUT(self) -> None:
+            body = self.rfile.read(int(self.headers["Content-Length"]))
+            writes.append((self.headers.get("If-None-Match"), body))
+
+            self.send_response(200)
+            self.send_header("ETag", f'"sha256:{sha256(body).hexdigest()}"')
+            self.end_headers()
+
+    def call(client: TestClient, tool: str, arguments: dict[str, object]) -> dict[str, object]:
+        response = rpc(
+            client, "tools/call", {"name": tool, "arguments": arguments}, "write-control"
+        )
+
+        return cast(dict[str, object], response["result"])
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Provider) as provider:
+        thread = Thread(target=provider.serve_forever)
+        thread.start()
+
+        try:
+            settings = environment(tmp_path) | {
+                "KNOWLEDGE_BASE_SPACE_URL": f"http://127.0.0.1:{provider.server_port}/notes",
+                "KNOWLEDGE_BASE_READER_TOKEN": "fixture-reader",
+                "KNOWLEDGE_BASE_CONTROL_TOKEN": "fixture-control",
+                "KNOWLEDGE_BASE_WRITER_TOKEN": "fixture-writer",
+                "KNOWLEDGE_BASE_WRITE_CONTROL_TOKEN": "write-control",
+            }
+
+            with TestClient(create_application(settings)) as client:
+                preview = call(
+                    client,
+                    "preview_knowledge_base_note_change",
+                    {
+                        "reference": "field",
+                        "change": {"operation": "create", "markdown": confirmed.decode()},
+                    },
+                )
+
+                assert not writes
+                delta = cast(dict[str, object], preview["structuredContent"])
+                apply = "apply_knowledge_base_note_change"
+                arguments = {"reference": "field", "preview_id": delta["preview_id"]}
+
+                for expected in ("uncertain", "refused"):
+                    rejected = call(client, apply, arguments)
+                    assert rejected["isError"] is True
+                    assert rejected["content"] == [{"type": "text", "text": expected}]
+
+                assert writes == [("*", confirmed)]
+        finally:
+            provider.shutdown()
+            thread.join()
 
 
 def test_validation_storage_and_transport_failures_are_safe(tmp_path: Path) -> None:

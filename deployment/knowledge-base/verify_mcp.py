@@ -9,6 +9,7 @@ import signal
 import subprocess
 import time
 from contextlib import ExitStack
+from hashlib import sha256
 from ipaddress import IPv4Address
 from pathlib import Path
 from typing import cast
@@ -26,32 +27,40 @@ from silverbullet_http import SilverBullet, as_object, as_text, require
 
 ADMIN = "/.dashboard/api/admin"
 READER = "fixture-reader"
+WRITER = "fixture-writer"
 SEARCH: dict[str, object] = {"query": "log", "mode": "words", "scope": "pages", "limit": 10}
 MEDIA = "notes/media/field-mark.gif"
 
 
-def provision_reader(server: SilverBullet) -> str:
-    created = server.request(
-        f"{ADMIN}/users",
-        data={"username": READER, "password": secrets.token_urlsafe(24), "admin": False},
-        browser=True,
-    )
-    created.expect(200, "Create the non-admin fixture reader")
+def provision_grants(server: SilverBullet) -> dict[str, str]:
+    for name in (READER, WRITER):
+        created = server.request(
+            f"{ADMIN}/users",
+            data={"username": name, "password": secrets.token_urlsafe(24), "admin": False},
+            browser=True,
+        )
+
+        created.expect(200, "Create a non-admin fixture identity")
 
     membership = server.request(
         f"{ADMIN}/spaces/fixture-notes",
         method="PATCH",
-        data={"members": {READER: {"role": "read"}}},
+        data={"members": {READER: {"role": "read"}, WRITER: {"role": "write"}}},
         browser=True,
     )
-    membership.expect(200, "Grant only read membership in the notes space")
 
-    issued = server.request(
-        f"{ADMIN}/users/{READER}/tokens", data={"name": "honeyforge-proof"}, browser=True
-    )
-    issued.expect(200, "Issue the fixture reader identity token")
+    membership.expect(200, "Grant separate read and write memberships in the notes space")
+    grants: dict[str, str] = {}
 
-    return as_text(issued.json()["token"])
+    for name in (READER, WRITER):
+        issued = server.request(
+            f"{ADMIN}/users/{name}/tokens", data={"name": "honeyforge-proof"}, browser=True
+        )
+
+        issued.expect(200, "Issue a fixture identity token")
+        grants[name] = as_text(issued.json()["token"])
+
+    return grants
 
 
 def workspace(container: str) -> str:
@@ -142,13 +151,23 @@ def verify(container: str) -> None:
 
     with ExitStack() as cleanup:
         identity, volume = start_companion(cleanup, project, port)
+        engine(
+            "exec",
+            identity,
+            "sh",
+            "-ec",
+            "if grep -Eq 'subscription|rhsm|entitlement|podman\\.sock|docker\\.sock' "
+            '/proc/self/mountinfo; then exit 1; else test "$?" -eq 1; fi',
+        )
+
+        print("Fixture mount table: no credential or engine-socket mounts", flush=True)
         verify_bytes(volume, expected)
         server.setup(USERNAME, password)
         server.sign_in(USERNAME, password)
         server.request("/notes/.search/status").expect(401, "Anonymous notes search")
         wait_for_index(server, "decoy", {"decoy"})
-        token = provision_reader(server)
-        wait_for_index(server, "notes", {"garden", "observatory"}, token=token)
+        grants = provision_grants(server)
+        wait_for_index(server, "notes", {"garden", "observatory"}, token=grants[READER])
 
         for route, data in (
             ("/decoy/.search/query", SEARCH),
@@ -157,11 +176,17 @@ def verify(container: str) -> None:
             (f"{ADMIN}/users", None),
         ):
             # The activity route is write-gated, but this request cannot mutate a file.
-            server.request(route, data=data, token=token).expect(403, f"Reader denied at {route}")
+            server.request(route, data=data, token=grants[READER]).expect(
+                403, f"Reader denied at {route}"
+            )
+
+        for route in ("/decoy/.fs/decoy.md", "/decoy/.revisions/_activity", f"{ADMIN}/users"):
+            server.request(route, token=grants[WRITER]).expect(403, f"Writer denied at {route}")
 
         print(
             "Provider: decoy matches independently; anonymous search 401; "
-            "reader decoy search/read, write-gated activity and admin all 403",
+            "reader decoy search/read, write-gated activity and admin all 403; "
+            "writer decoy read, write-gated activity and admin all 403",
             flush=True,
         )
         ip = IPv4Address(
@@ -177,8 +202,10 @@ def verify(container: str) -> None:
 
         configuration = {
             "KNOWLEDGE_BASE_SPACE_URL": f"http://{ip}:3000/notes",
-            "KNOWLEDGE_BASE_READER_TOKEN": token,
+            "KNOWLEDGE_BASE_READER_TOKEN": grants[READER],
             "KNOWLEDGE_BASE_CONTROL_TOKEN": secrets.token_urlsafe(24),
+            "KNOWLEDGE_BASE_WRITER_TOKEN": grants[WRITER],
+            "KNOWLEDGE_BASE_WRITE_CONTROL_TOKEN": secrets.token_urlsafe(24),
         }
 
         with subprocess.Popen(
@@ -203,9 +230,34 @@ def verify(container: str) -> None:
                 if process.poll() is None:
                     process.terminate()
 
-        verify_bytes(volume, expected)
+        verify_bytes(
+            volume,
+            expected
+            | {
+                "notes/observatory.md": (
+                    b"# Observatory log\n\nAn independently saved telescope booking.\n"
+                ),
+                "notes/occupied.md": b"# Independently created note\n",
+                "notes/field/field-report.md": (
+                    b"# Field report\n\nThe blue marker is near the gate.\n\n"
+                    b"![](../media/field-mark.gif)\n"
+                ),
+            },
+        )
+
+        media = tuple(
+            str(file.relative_to(volume))
+            for file in (volume / "notes").rglob("*.gif")
+            if file.is_file()
+        )
+
+        require(media == (MEDIA,), "Expected exactly one fixture GIF")
+
         print(
-            "Independent fixture volume readback: both notes, decoy and image unchanged", flush=True
+            "Independent fixture volume readback: exact created/edited/linked note, both "
+            "intervening writes preserved, original garden and decoy unchanged; "
+            f"one GIF with verified SHA-256 {sha256(expected[MEDIA]).hexdigest()}",
+            flush=True,
         )
 
 

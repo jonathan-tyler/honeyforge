@@ -3,6 +3,7 @@ from collections.abc import AsyncGenerator, Mapping
 from contextlib import AsyncExitStack, asynccontextmanager
 
 from fastapi import FastAPI
+from fastmcp.server.http import StarletteWithLifespan
 from starlette.exceptions import HTTPException
 from starlette.requests import Request
 from starlette.responses import PlainTextResponse
@@ -34,27 +35,35 @@ def create_application(environment: Mapping[str, str]) -> AttentionAccess:
         stateless_http=True,
     )
 
-    control = None
+    control_grants: list[tuple[str, StarletteWithLifespan]] = []
 
     if knowledge_settings is not None:
+        write = knowledge_settings.write
         knowledge_base = create_silverbullet_knowledge_base_component(
-            knowledge_settings.space_url, knowledge_settings.reader_token
+            knowledge_settings.space_url,
+            knowledge_settings.reader_token,
+            write.writer_token if write is not None else None,
         )
 
-        control = (
-            knowledge_settings.control_token,
-            knowledge_base_server(knowledge_base).http_app(
-                path="/mcp", json_response=True, stateless_http=True
-            ),
+        control_app = knowledge_base_server(knowledge_base).http_app(
+            path="/mcp", json_response=True, stateless_http=True
         )
+
+        control_grants.append((knowledge_settings.control_token, control_app))
+
+        if write is not None:
+            write_app = knowledge_base_server(knowledge_base, write=True).http_app(
+                path="/mcp", json_response=True, stateless_http=True
+            )
+
+            control_grants.append((write.control_token, write_app))
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         async with AsyncExitStack() as stack:
             await stack.enter_async_context(mcp_app.lifespan(mcp_app))
 
-            if control is not None:
-                control_app = control[1]
+            for _, control_app in control_grants:
                 await stack.enter_async_context(control_app.lifespan(control_app))
 
             yield
@@ -71,4 +80,4 @@ def create_application(environment: Mapping[str, str]) -> AttentionAccess:
     # mount would swallow HTTP method mismatches on the ordinary API routes.
     app.router.routes.append(Route("/mcp", endpoint=mcp_app, methods=["POST", "GET", "DELETE"]))
 
-    return AttentionAccess(app, settings, control)
+    return AttentionAccess(app, settings, tuple(control_grants))

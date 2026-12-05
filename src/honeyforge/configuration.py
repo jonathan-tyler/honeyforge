@@ -47,10 +47,17 @@ class AttentionSettings:
 
 
 @dataclass(frozen=True)
+class KnowledgeBaseWriteSettings:
+    writer_token: str = field(repr=False)
+    control_token: str = field(repr=False)
+
+
+@dataclass(frozen=True)
 class KnowledgeBaseSettings:
     space_url: str = field(repr=False)
     reader_token: str = field(repr=False)
     control_token: str = field(repr=False)
+    write: KnowledgeBaseWriteSettings | None = None
 
     @classmethod
     def from_environment(
@@ -62,7 +69,9 @@ class KnowledgeBaseSettings:
             "KNOWLEDGE_BASE_CONTROL_TOKEN",
         )
 
-        if not any(key in values for key in keys):
+        write_keys = ("KNOWLEDGE_BASE_WRITER_TOKEN", "KNOWLEDGE_BASE_WRITE_CONTROL_TOKEN")
+
+        if not any(key in values for key in (*keys, *write_keys)):
             return None
 
         url, reader, control = (values.get(key, "") for key in keys)
@@ -73,6 +82,14 @@ class KnowledgeBaseSettings:
         except ValueError:
             raise ConfigurationError("invalid_configuration") from None
 
+        grants = (reader, control, attention.publish_token, attention.triage_token)
+        write = None
+
+        if any(key in values for key in write_keys):
+            writer, write_control = (values.get(key, "") for key in write_keys)
+            write = KnowledgeBaseWriteSettings(writer, write_control)
+            grants += (writer, write_control)
+
         if (
             not url.isascii()
             or any(ord(char) <= 32 or ord(char) == 127 for char in url)
@@ -82,12 +99,9 @@ class KnowledgeBaseSettings:
             or parsed.username is not None
             or port == 0
             or any(part in {".", ".."} for part in parsed.path.split("/"))
-            or not all(
-                token and all(33 <= ord(char) <= 126 for char in token)
-                for token in (reader, control)
-            )
-            or len({reader, control, attention.publish_token, attention.triage_token}) != 4
+            or not all(token and all(33 <= ord(char) <= 126 for char in token) for token in grants)
+            or len(set(grants)) != len(grants)
         ):
             raise ConfigurationError("invalid_configuration")
 
-        return cls(url, reader, control)
+        return cls(url, reader, control, write)
