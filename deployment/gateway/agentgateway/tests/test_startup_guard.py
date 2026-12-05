@@ -21,6 +21,16 @@ def run_proof(
     commands.mkdir()
 
     for name in ("bash", "dirname", "jq", "podman-compose"):
+        if name == "podman-compose" and fault == "compose:wrong-version":
+            shim = commands / name
+            _ = shim.write_text(
+                "#!/usr/bin/env bash\n"
+                '[[ "$*" == "--dry-run --version" ]] || exit 90\n'
+                "printf 'podman-compose version 1.5.0\\n'\n"
+            )
+            shim.chmod(0o755)
+            continue
+
         executable = shutil.which(name)
         assert executable is not None
         (commands / name).symlink_to(executable)
@@ -49,13 +59,21 @@ def run_proof(
         timeout=25,
         check=False,
     )
-    trace = [
-        cast("list[str]", json.loads(line))
-        for line in (tmp_path / "calls.jsonl").read_text().splitlines()
-    ]
+    trace_file = tmp_path / "calls.jsonl"
+    raw_calls = (
+        [cast("list[str]", json.loads(line)) for line in trace_file.read_text().splitlines()]
+        if trace_file.exists()
+        else []
+    )
+    engine_options = {"--remote=false", "--default-mounts-file=/dev/null"}
+    trace = [[arg for arg in call if arg not in {*engine_options, ""}] for call in raw_calls]
 
     # Even on refusal, only the fake command directory and trace survive.
-    assert sorted(item.name for item in tmp_path.iterdir()) == ["bin", "calls.jsonl"]
+    assert {item.name for item in tmp_path.iterdir()} <= {"bin", "calls.jsonl"}
+
+    for raw_call, call in zip(raw_calls, trace, strict=True):
+        if call[0] in {"create", "start", "run"} or call[:2] == ["container", "init"]:
+            assert engine_options <= set(raw_call)
 
     return result, trace
 
@@ -78,6 +96,19 @@ def test_only_initialized_and_inspected_ids_are_started(tmp_path: Path) -> None:
     assert set(service_start[1:]) == service_ids
     assert probe_start == ["start", "--attach", probe_id]
 
+    # These are Podman argv from the real Compose process, not a Compose fake.
+    creates = [call for call in trace if call[0] == "create"]
+    assert len(creates) == 5
+
+    for call in creates:
+        assert {
+            "--pull=never",
+            "--image-volume=ignore",
+            "--http-proxy=false",
+            "--read-only-tmpfs=false",
+        } <= set(call)
+        assert trace.index(call) < trace.index(service_start)
+
     for container_id, start in [(key, service_start) for key in service_ids] + [
         (probe_id, probe_start)
     ]:
@@ -99,6 +130,8 @@ def test_only_initialized_and_inspected_ids_are_started(tmp_path: Path) -> None:
     "fault",
     [
         "missing-oci",
+        "absent-oci-file",
+        "lost-initialization",
         "missing-mount",
         "writable-mount",
         "extra-mount",
@@ -106,6 +139,7 @@ def test_only_initialized_and_inspected_ids_are_started(tmp_path: Path) -> None:
         "no-endpoint",
         "wrong-network-id",
         "extra-network",
+        "projected-networks",
         "wrong-id",
     ],
 )
@@ -139,13 +173,49 @@ def test_attached_probe_failure_is_not_a_passing_proof(tmp_path: Path) -> None:
     assert result.returncode == 23
 
 
-def test_successful_attach_without_probe_exit_is_not_a_passing_proof(tmp_path: Path) -> None:
-    result, trace = run_proof(tmp_path, "probe:unfinished")
+@pytest.mark.parametrize("fault", ["unfinished", "reported-nonzero", "wrong-terminal-id"])
+def test_successful_attach_without_exact_probe_success_is_not_a_passing_proof(
+    tmp_path: Path, fault: str
+) -> None:
+    result, trace = run_proof(tmp_path, f"probe:{fault}")
     probe_id = CONTAINERS["probe"]
     attached = trace.index(["start", "--attach", probe_id])
     read_exit = trace.index(
-        ["container", "inspect", "--format", "{{.State.Status}} {{.State.ExitCode}}", probe_id]
+        [
+            "container",
+            "inspect",
+            "--format",
+            "{{.Id}} {{.State.Status}} {{.State.ExitCode}}",
+            probe_id,
+        ]
     )
 
     assert attached < read_exit
     assert result.returncode != 0
+
+
+def test_stopped_probe_with_zero_exit_is_terminal(tmp_path: Path) -> None:
+    result, trace = run_proof(tmp_path, "probe:stopped")
+
+    assert ["start", "--attach", CONTAINERS["probe"]] in trace
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize("provider", ["compose", "engine"])
+def test_wrong_provider_is_refused_before_preparation(tmp_path: Path, provider: str) -> None:
+    result, trace = run_proof(tmp_path, f"{provider}:wrong-version")
+
+    assert result.returncode == 1
+    assert trace == ([] if provider == "compose" else [["--version"]])
+
+
+@pytest.mark.parametrize("role", ["excluded-upstream", "probe"])
+def test_dependency_is_refused_before_init(tmp_path: Path, role: str) -> None:
+    result, trace = run_proof(tmp_path, f"{role}:dependency")
+
+    assert result.returncode != 0
+    assert any(
+        call[:2] == ["container", "inspect"] and call[2].endswith(f"_{role}_1") for call in trace
+    )
+    assert ["container", "init", CONTAINERS[role]] not in trace
+    assert len(start_calls(trace)) == (1 if role == "probe" else 0)

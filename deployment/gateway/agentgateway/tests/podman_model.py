@@ -3,6 +3,7 @@
 
 import json
 import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -18,11 +19,15 @@ CONTAINERS = {
 NETWORKS = {"routes": "a" * 64, "excluded": "b" * 64}
 
 
-def container_readback(
+def oci_file(state: Path, container_id: str) -> Path:
+    return state / container_id / "storage" / container_id / "userdata" / "config.json"
+
+
+def initialized_bindings(
     state: Path, project: str, service: str, container_id: str, fault: str
 ) -> dict[str, object]:
-    oci = state / container_id / "userdata" / "config.json"
-    assert oci.is_file(), "effective readback requested before initialization"
+    oci = oci_file(state, container_id)
+    run_dir = state / container_id / "run" / container_id / "userdata"
     source_file = {
         "gateway": "config.yaml",
         "probe": "probe.py",
@@ -42,9 +47,9 @@ def container_readback(
         f"{project}_{name}": {"NetworkID": NETWORKS[name], "IPAddress": "10.89.0.2"}
         for name in network_names
     }
-    hosts = str(oci.parent / "hosts")
-    hostname = str(oci.parent / "hostname")
-    resolv_conf = str(oci.parent / "resolv.conf")
+    hosts = str(run_dir / "hosts")
+    hostname = str(run_dir / "hostname")
+    resolv_conf = str(run_dir / "resolv.conf")
     mounts: list[dict[str, str | list[str]]] = [
         {"source": source, "destination": destination, "type": "bind", "options": ["ro"]},
         {"source": "proc", "destination": "/proc", "type": "proc", "options": []},
@@ -63,10 +68,16 @@ def container_readback(
             "options": ["ro"],
         },
         {
-            "source": str(oci.parent / ".containerenv"),
+            "source": str(run_dir / ".containerenv"),
             "destination": "/run/.containerenv",
             "type": "bind",
             "options": ["ro"],
+        },
+        {
+            "source": str(oci.parent / "passwd"),
+            "destination": "/etc/passwd",
+            "type": "bind",
+            "options": ["bind", "rprivate", "ro", "nosuid", "noexec", "nodev"],
         },
     ]
 
@@ -91,24 +102,36 @@ def container_readback(
         attachments["podman"] = {"NetworkID": "e" * 64, "IPAddress": "10.88.0.2"}
     elif fault == "no-endpoint":
         attachments[f"{project}_{network_names[0]}"]["IPAddress"] = ""
+    elif fault == "projected-networks":
+        for attachment in attachments.values():
+            attachment["IPAddress"] = ""
+
+        netns = ""
 
     spec = {
         "root": {"readonly": True},
-        "linux": {"namespaces": [{"type": "network", "path": netns}]},
+        "linux": {
+            "namespaces": [{"type": "network", "path": f"/run/user/1000/netns/ns-{service}"}]
+        },
         "mounts": mounts,
     }
-    oci.write_text(json.dumps(spec))
+
+    if fault == "absent-oci-file":
+        oci.unlink(missing_ok=True)
+    else:
+        oci.write_text(json.dumps(spec))
 
     return {
         "Id": "f" * 64 if fault == "wrong-id" else container_id,
-        "Name": f"{project}_{service}_1",
         "OCIConfigPath": "" if fault == "missing-oci" else str(oci),
+        "StaticDir": str(oci.parent),
         "HostsPath": hosts,
         "HostnamePath": hostname,
         "ResolvConfPath": resolv_conf,
-        "State": {"Status": "initialized", "Running": False},
-        "HostConfig": {"PortBindings": {}},
-        "Config": {"Labels": {OWNER: project, ROLE: service}},
+        "State": {
+            "Status": "created" if fault == "lost-initialization" else "initialized",
+            "Running": False,
+        },
         "Mounts": [{"Type": "bind", "Source": source, "Destination": destination, "RW": False}],
         "NetworkSettings": {"SandboxKey": netns, "Networks": attachments},
     }
@@ -153,7 +176,9 @@ def model_network(
 
 
 def main() -> int:
-    args = [arg for arg in sys.argv[1:] if arg not in {"--remote=false", ""}]
+    raw_args = sys.argv[1:]
+    global_args = {"--remote=false", "--default-mounts-file=/dev/null", ""}
+    args = [arg for arg in raw_args if arg not in global_args]
     state = Path(os.environ["MODEL_DIR"])
     project = os.environ["AGENTGATEWAY_FIXTURE_PROJECT"]
     fault_service, _, fault = os.environ["MODEL_FAULT"].partition(":")
@@ -161,11 +186,11 @@ def main() -> int:
     network_names = {f"{project}_{role}": network_id for role, network_id in NETWORKS.items()}
 
     with (state / "calls.jsonl").open("a") as log:
-        _ = log.write(json.dumps(args) + "\n")
+        _ = log.write(json.dumps(raw_args) + "\n")
 
     match args:
         case ["--version"]:
-            print("podman version 5.8.0")
+            print("podman version 5.8.8" if fault_service == "engine" else "podman version 5.8.9")
         case ["ps", *_] if "json" in args:
             print("[]")
         case ["ps", *_]:
@@ -182,48 +207,59 @@ def main() -> int:
             return int(not (state / names.get(target, target)).exists())
         case ["create", *_]:
             name = next(arg.removeprefix("--name=") for arg in args if arg.startswith("--name="))
-            assert "--pull=never" in args and "--image-volume=ignore" in args
             assert f"{OWNER}={project}" in args
             (state / names[name]).mkdir()
-        case ["container", "inspect", "--format", "{{.Id}}", name]:
-            container_id = names[name]
-            assert (state / container_id).is_dir()
-            print(container_id)
         case [
             "container",
             "inspect",
             "--format",
-            "{{.State.Status}} {{.State.ExitCode}}",
+            "{{.Id}} {{.State.Status}} {{.State.ExitCode}}",
             container_id,
         ]:
             assert container_id == CONTAINERS["probe"]
-            print("running 0" if fault == "unfinished" else "exited 0")
+            assert (state / container_id / "started").exists()
+            terminal = {
+                "unfinished": "running 0",
+                "stopped": "stopped 0",
+                "reported-nonzero": "exited 23",
+            }.get(fault, "exited 0")
+            reported_id = "f" * 64 if fault == "wrong-terminal-id" else container_id
+            print(reported_id, terminal)
         case ["container", "init", container_id]:
             assert (state / container_id).is_dir()
-            bundle = state / container_id / "userdata"
-            bundle.mkdir()
-            (bundle / "config.json").touch()
-        case ["container", "inspect", container_id]:
+            oci_file(state, container_id).parent.mkdir(parents=True)
+            print(container_id)
+        case ["container", "inspect", subject]:
+            container_id = names.get(subject, subject)
+            assert (state / container_id).is_dir()
             service = next(role for role, key in CONTAINERS.items() if key == container_id)
             issue = fault if fault_service == service else ""
-            print(json.dumps([container_readback(state, project, service, container_id, issue)]))
+            inspected: dict[str, object] = {
+                "Id": container_id,
+                "Name": f"{project}_{service}_1",
+                "State": {"Status": "created", "Running": False},
+                "Pod": "",
+                "Dependencies": ["f" * 64] if issue == "dependency" else [],
+                "HostConfig": {"PortBindings": {}},
+                "Config": {"Labels": {OWNER: project, ROLE: service}},
+            }
+
+            if subject == container_id:
+                assert oci_file(state, container_id).parent.is_dir()
+                inspected.update(initialized_bindings(state, project, service, container_id, issue))
+
+            print(json.dumps([inspected]))
         case ["start", *subjects]:
-            assert all(
-                (state / key / "userdata" / "config.json").exists()
-                for key in subjects
-                if key != "--attach"
-            )
+            assert all(oci_file(state, key).is_file() for key in subjects if key != "--attach")
 
             if fault_service == "probe" and fault == "exit-nonzero" and "--attach" in subjects:
                 return 23
+
+            for key in subjects:
+                if key != "--attach":
+                    (state / key / "started").touch()
         case ["rm", "--force", container_id]:
-            bundle = state / container_id / "userdata"
-
-            if bundle.exists():
-                (bundle / "config.json").unlink()
-                bundle.rmdir()
-
-            (state / container_id).rmdir()
+            shutil.rmtree(state / container_id)
         case _:
             raise AssertionError(f"Unexpected engine call: {args}")
 

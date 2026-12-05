@@ -1,5 +1,3 @@
-def owner: "io.honeyforge.agentgateway.proof";
-
 def fixture_file:
     if $service == "gateway" then "config.yaml"
     elif $service == "probe" then "probe.py"
@@ -39,6 +37,8 @@ def virtual_mount:
         ["/dev/mqueue", "mqueue", "mqueue"]
     );
 
+# Podman uses the runtime directory for resolver files and the static directory
+# for any passwd/group files synthesized from the image.
 def generated_bind($container):
     . as $mount
     | ({
@@ -46,7 +46,11 @@ def generated_bind($container):
         "/etc/hostname": $container.HostnamePath,
         "/etc/resolv.conf": $container.ResolvConfPath,
         "/dev/shm": ($container.OCIConfigPath | sub("/config\\.json$"; "/shm")),
-        "/run/.containerenv": ($container.HostnamePath // "" | sub("/hostname$"; "/.containerenv"))
+        "/run/.containerenv": ($container.HostnamePath |
+            if type == "string" and endswith("/hostname") then sub("/hostname$"; "/.containerenv")
+            else null end),
+        "/etc/passwd": ($container.StaticDir + "/passwd"),
+        "/etc/group": ($container.StaticDir + "/group")
     }[$mount.destination]) as $expected
     | readonly_bind and
       ($expected | type == "string" and startswith("/") and test("/" + $id + "/userdata/[^/]+$")) and
@@ -65,11 +69,7 @@ def container_bindings:
     | . as $container
     | fixture_file as $file
     | (.NetworkSettings.SandboxKey | select(type == "string" and startswith("/"))) as $netns
-    | if .Id == $id and .Name == ($project + "_" + $service + "_1") and
-         .Config.Labels[owner] == $project and .Config.Labels["com.docker.compose.service"] == $service and
-         .State.Status == "initialized" and .State.Running == false and
-         (.HostConfig | has("PortBindings") and (.PortBindings == {} or .PortBindings == null)) and
-         (.Mounts | type == "array" and length == 1 and all(.[]; .Type == "bind" and .RW == false and
+    | if (.Mounts | type == "array" and length == 1 and all(.[]; .Type == "bind" and .RW == false and
              .Source == ($directory + "/" + $file) and .Destination == ("/fixture/" + $file))) and
          attached_networks and
          ($spec[0] | .root.readonly == true and effective_mounts($container; $file) and

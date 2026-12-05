@@ -17,24 +17,26 @@ project="agentgateway-proof-${uuid//-/}"
 owner="io.honeyforge.agentgateway.proof=$project"
 export AGENTGATEWAY_FIXTURE_PROJECT="$project"
 
-compose=(podman-compose --podman-args=--remote=false --in-pod=false --no-cleanup
+# Keep host subscription mounts out of the fixture without changing host configuration.
+engine=(podman --remote=false --default-mounts-file=/dev/null)
+compose=(podman-compose "--podman-args=${engine[*]:1}" --in-pod=false --no-cleanup
     --podman-run-args='--pull=never --image-volume=ignore --http-proxy=false --read-only-tmpfs=false'
     --env-file /dev/null --file "$directory/compose.yaml" --project-name "$project" --profile proof)
 
 services=(gateway mcp-upstream model-upstream excluded-upstream)
 
 owned_containers() {
-    podman --remote=false ps --all --filter "label=$owner" --format '{{.ID}}' --no-trunc
+    "${engine[@]}" ps --all --filter "label=$owner" --format '{{.ID}}' --no-trunc
 }
 
 owned_networks() {
-    podman --remote=false network ls --filter "label=$owner" --format '{{.ID}}' --no-trunc
+    "${engine[@]}" network ls --filter "label=$owner" --format '{{.ID}}' --no-trunc
 }
 
 must_be_absent() {
     local kind=$1 id=$2 result
 
-    if podman --remote=false "$kind" exists "$id"; then
+    if "${engine[@]}" "$kind" exists "$id"; then
         printf 'Unexpected %s still present: %s\n' "$kind" "$id" >&2
         return 1
     else
@@ -53,13 +55,13 @@ cleanup() {
 
     while IFS= read -r id; do
         [[ -n $id ]] || continue
-        podman --remote=false rm --force "$id" || cleanup_failed=1
+        "${engine[@]}" rm --force "$id" || cleanup_failed=1
         must_be_absent container "$id" || cleanup_failed=1
     done <<< "$container_ids"
 
     while IFS= read -r id; do
         [[ -n $id ]] || continue
-        podman --remote=false network rm "$id" || cleanup_failed=1
+        "${engine[@]}" network rm "$id" || cleanup_failed=1
         must_be_absent network "$id" || cleanup_failed=1
     done <<< "$network_ids"
 
@@ -90,34 +92,34 @@ inspect_networks() {
         return 1
     fi
 
-    podman --remote=false network inspect "${networks[@]}" |
+    "${engine[@]}" network inspect "${networks[@]}" |
         jq -esc --arg project "$project" --arg first "${networks[0]}" --arg second "${networks[1]}" \
             -f "$directory/private-networks.jq"
 }
 
-container_id() {
-    local id
+prepare_container() {
+    local service=$1 id readback
 
-    id=$(podman --remote=false container inspect --format '{{.Id}}' "${project}_${1}_1") ||
-        return "$?"
+    readback=$("${engine[@]}" container inspect "${project}_${service}_1") || return "$?"
 
-    if [[ ! $id =~ ^[a-f0-9]{64}$ ]]; then
-        printf 'Cannot resolve exact container ID for %s\n' "$1" >&2
+    if ! id=$(jq -ers --arg project "$project" --arg service "$service" --arg id "" \
+        -f "$directory/start-subject.jq" <<< "$readback"); then
+        printf 'Expected a newly created, dependency-free container for %s\n' "$service" >&2
         return 1
     fi
 
+    "${engine[@]}" container init "$id" >&2 || return "$?"
     printf '%s\n' "$id"
 }
 
 guard_start() {
     local service=$1 id=$2 networks=$3 readback oci
 
-    podman --remote=false container init "$id" || return "$?"
+    readback=$("${engine[@]}" container inspect "$id") || return "$?"
 
-    readback=$(podman --remote=false container inspect "$id") || return "$?"
-
-    if ! oci=$(jq -ers --arg id "$id" -f "$directory/oci-config-path.jq" <<< "$readback"); then
-        printf 'Missing exact OCI configuration for %s (%s)\n' "$service" "$id" >&2
+    if ! oci=$(jq -ers --arg project "$project" --arg service "$service" --arg id "$id" \
+        -f "$directory/start-subject.jq" <<< "$readback") || [[ ! -f $oci || -L $oci ]]; then
+        printf 'Missing initialized container or exact OCI configuration for %s (%s)\n' "$service" "$id" >&2
         return 1
     fi
 
@@ -126,8 +128,9 @@ guard_start() {
         --slurpfile spec "$oci" -f "$directory/bindings.jq" <<< "$readback"
 }
 
-if [[ $(podman-compose --dry-run --version) != 'podman-compose version 1.5.0' ]]; then
-    printf 'The proof requires Podman Compose 1.5.0 for create-only preparation.\n' >&2
+if [[ $(podman-compose --dry-run --version) != 'podman-compose version 1.6.0' ||
+      $("${engine[@]}" --version) != 'podman version 5.8.9' ]]; then
+    printf 'The proof requires Podman Compose 1.6.0 and Podman 5.8.9.\n' >&2
     exit 1
 fi
 
@@ -160,22 +163,26 @@ printf 'Private networks: %s\n' "$networks"
 service_ids=()
 
 for service in "${services[@]}"; do
-    id=$(container_id "$service")
-    guard_start "$service" "$id" "$networks"
+    id=$(prepare_container "$service")
     service_ids+=("$id")
 done
 
-podman --remote=false start "${service_ids[@]}"
+for index in "${!services[@]}"; do
+    guard_start "${services[index]}" "${service_ids[index]}" "$networks"
+done
 
-probe_id=$(container_id probe)
+"${engine[@]}" start "${service_ids[@]}"
+
 networks=$(inspect_networks)
+probe_id=$(prepare_container probe)
 guard_start probe "$probe_id" "$networks"
-podman --remote=false start --attach "$probe_id" </dev/null
+"${engine[@]}" start --attach "$probe_id" </dev/null
 
-probe_exit=$(podman --remote=false container inspect \
-    --format '{{.State.Status}} {{.State.ExitCode}}' "$probe_id")
+probe_exit=$("${engine[@]}" container inspect \
+    --format '{{.Id}} {{.State.Status}} {{.State.ExitCode}}' "$probe_id")
 
-if [[ $probe_exit != 'exited 0' ]]; then
+# Podman distinguishes a stopped workload from one whose runtime has been cleaned up.
+if [[ $probe_exit != "$probe_id stopped 0" && $probe_exit != "$probe_id exited 0" ]]; then
     printf 'Probe %s did not reach a successful exit: %s\n' "$probe_id" "$probe_exit" >&2
     exit 1
 fi
