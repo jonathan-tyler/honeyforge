@@ -25,6 +25,10 @@ read -r -d '' stub <<'BASH' || :
 #!/usr/bin/env bash
 set -euo pipefail
 
+job_id=01234567-abcd-0123-abcd-0123456789ab
+attempt_id=61027423-ffff-4321-eeee-0123456789ab
+other_id=99490623-cccc-4321-dddd-aabbccdd0123
+
 record() {
   printf '%s\n' "$*" >>"$CALLS"
 }
@@ -57,7 +61,7 @@ id_for() {
 }
 
 engine_call() {
-  local service id observed count
+  local service id observed count started
 
   [[ $1 == --remote=false && ! -v CONTAINER_HOST && ! -v CONTAINER_CONNECTION ]] || unexpected "$@"
   shift
@@ -83,7 +87,14 @@ engine_call() {
           esac
           ;;
         '{{.Id}} {{.State.Status}} {{.State.Pid}} {{.State.StartedAt.UnixNano}}'*)
-          printf '%s running %s 1796346000000000001' "$id" "$((1200 + observed))"
+          started=1796346000000000001
+
+          if [[ $observed == 6 && $SCENARIO == job-worker-replaced ]] &&
+            grep -Fxq 'Job observation requested' "$CALLS"; then
+            started=1796346000000000002
+          fi
+
+          printf '%s running %s %s' "$id" "$((1200 + observed))" "$started"
 
           if [[ $5 == *SandboxKey* && $observed == 1 ]]; then
             printf ' %s application-network %s/app' "$DURABLE_MEMORY_PROJECT" "$XDG_RUNTIME_DIR"
@@ -112,6 +123,15 @@ engine_call() {
         'ip -4 route get 192.0.2.6'|'nft -f -'|'nft list table inet durable_memory') ;;
         'nft -j list table inet durable_memory')
           record "Policy: ${namespace#/proc/}"
+
+          if [[ $namespace == /proc/120[5-7]/ns/net ]]; then
+            count=$(grep -cx 'Job phase: active' "$CALLS") || :
+
+            if [[ $count == 1 ]]; then
+              record "Job phase: policy ${namespace#/proc/}"
+            fi
+          fi
+
           printf '%s\n' "$name"
           ;;
         'nft -j list counter inet durable_memory '*)
@@ -204,6 +224,45 @@ probe_call() {
   esac
 }
 
+job_observation_call() {
+  local input poll state observation timestamp=1796346002.000000
+
+  IFS= read -r input
+  [[ ${!#} == "job_id=$job_id" && $input == 'WITH attempts AS (' ]] || unexpected "$@"
+  grep -Fxq 'Job queued' "$CALLS" || unexpected 'Job observed before enqueue'
+  record 'Job observation requested'
+  poll=$(grep -cx 'Job observation requested' "$CALLS")
+
+  case "$poll:$SCENARIO" in
+    1:job-unavailable|3:job-unavailable-after) return 74 ;;
+    1:job-wrong)
+      printf 'active|%s|%s|247|1796346000.000000|%s\n' "$other_id" "$attempt_id" "$timestamp"
+      return 0
+      ;;
+    1:job-malformed)
+      printf 'waiting\nwaiting\n'
+      return 0
+      ;;
+    1:job-finished-before|3:job-finished-early) state=finished ;;
+    1:*|*:job-not-started) state=waiting ;;
+    3:job-attempt-replaced) state=active; attempt_id=$other_id ;;
+    3:job-statement-replaced) state=active; timestamp=1796346003.000000 ;;
+    4:job-failed) state=invalid ;;
+    *:job-completion-timeout|2:*|3:*) state=active ;;
+    *) state=finished ;;
+  esac
+
+  record "Job phase: $state"
+
+  case $state in
+    active) observation="active|$job_id|$attempt_id|247|1796346000.000000|$timestamp" ;;
+    finished) observation="finished|$job_id|$attempt_id"; record 'Job persisted' ;;
+    *) observation=$state ;;
+  esac
+
+  printf '%s\n' "$observation"
+}
+
 compose_call() {
   local project_dir=${PROOF_DIR%/*}
   local project=dmcheck0000000000000000
@@ -224,20 +283,23 @@ compose_call() {
       : >"$XDG_RUNTIME_DIR/live"
       ;;
     'run --rm --no-deps -T '*) probe_call "${@:5}" ;;
+    'exec -T -e RAILS_LOG_LEVEL=warn worker '*)
+      local line
+
+      IFS= read -r line
+      [[ $line == 'connection = '* ]] || unexpected 'Non-job fixture on worker'
+      record 'Job queued'
+      printf 'DURABLE_MEMORY_JOB %s\n' "$job_id"
+      ;;
     'exec -T -e RAILS_LOG_LEVEL=warn web '*)
       local line
 
       IFS= read -r line
-
-      case $line in
-        'connection = '*) printf 'DURABLE_MEMORY_JOB 01234567-abcd-0123-abcd-0123456789ab\n'; record 'Job queued' ;;
-        *) printf 'DURABLE_MEMORY_FIXTURE {"fixture":true}\n'; record 'Fixture created' ;;
-      esac
+      [[ $line != 'connection = '* ]] || unexpected 'Job fixture on web'
+      printf 'DURABLE_MEMORY_FIXTURE {"fixture":true}\n'
+      record 'Fixture created'
       ;;
-    'exec -T database psql '*)
-      record 'Job persisted'
-      printf '1\n'
-      ;;
+    'exec -T -e PGCONNECT_TIMEOUT=3 -e PGOPTIONS=-c statement_timeout=3000 database psql '*) job_observation_call "$@" ;;
     down)
       record 'Stack removed for replacement'
       : >"$XDG_RUNTIME_DIR/replaced"
@@ -261,7 +323,7 @@ case ${0##*/} in
     ;;
   podman) engine_call "$@" ;;
   podman-compose) compose_call "$@" ;;
-  curl|flock|timeout) ;;
+  curl|flock|sleep|timeout) ;;
   ip)
     case "$*" in
       '-o -4 address show scope global') printf '2: eth0 inet 192.0.2.100/24 scope global eth0\n' ;;
@@ -308,7 +370,7 @@ BASH
 printf '%s\n' "$stub" >"$scratch/stub"
 chmod 700 -- "$scratch/stub"
 
-fakes='awk curl flock ip jq nft nsenter openssl podman podman-compose readlink ss timeout'
+fakes='awk curl flock ip jq nft nsenter openssl podman podman-compose readlink sleep ss timeout'
 
 for tool in $fakes; do
   ln -s -- "$scratch/stub" "$bin/$tool"
@@ -372,6 +434,16 @@ assert_selection() {
     replacement) [[ $observed == $'write\nrecover' && $actual == 1 ]] ;;
     all) [[ $observed == $'api-write\npermissions\nwrite\nrecover' && $actual == 1 ]] ;;
   esac
+
+  observed=$(outcomes 'Job phase: ' "$scratch/calls")
+
+  if [[ $selected == egress || $selected == all ]]; then
+    [[ $observed == $'waiting\nactive\npolicy 1205/ns/net\npolicy 1206/ns/net\npolicy 1207/ns/net\nactive\nfinished' ]]
+    grep -Fxq 'Verified workload default-deny policies and routes during job.' "$scratch/output"
+  else
+    [[ -z $observed ]]
+    ! grep -Fxq 'Job queued' "$scratch/calls" || return 1
+  fi
 
   if [[ $selected == ingress || $selected == replacement || $selected == all ]]; then
     for observed in \
@@ -439,6 +511,36 @@ grep -Fxq 'Application started' "$scratch/calls"
 run_case workload-route egress 1 'unexpectedly has a default route'
 grep -Fxq 'Job queued' "$scratch/calls"
 ! grep -Fxq 'Job persisted' "$scratch/calls" || exit 1
+
+assert_rejected_job() {
+  local scenario=$1 diagnostic=$2 policy_observed=$3
+
+  run_case "$scenario" egress 1 "$diagnostic"
+  grep -Fxq 'Stack cleaned' "$scratch/calls"
+  ! grep -Eq '^(Verified workload default-deny policies and routes during job\.|Passed: egress\.)' "$scratch/output" ||
+    return 1
+
+  if [[ $policy_observed == yes ]]; then
+    grep -Fxq 'Job phase: policy 1207/ns/net' "$scratch/calls"
+  else
+    ! grep -Eq '^Job phase: policy ' "$scratch/calls" || return 1
+  fi
+
+  printf '%s: job-phase claim withheld and teardown verified\n' "$scenario"
+}
+
+assert_rejected_job job-unavailable 'observation unavailable before' no
+assert_rejected_job job-wrong 'observation unavailable before' no
+assert_rejected_job job-malformed 'observation unavailable before' no
+assert_rejected_job job-finished-before 'did not enter its first execution' no
+assert_rejected_job job-not-started 'Timed out waiting for active execution' no
+assert_rejected_job job-unavailable-after 'observation unavailable after' yes
+assert_rejected_job job-finished-early 'did not remain active' yes
+assert_rejected_job job-attempt-replaced 'did not remain active' yes
+assert_rejected_job job-statement-replaced 'did not remain active' yes
+assert_rejected_job job-worker-replaced 'worker changed during job observations' yes
+assert_rejected_job job-failed 'changed or failed before completion' yes
+assert_rejected_job job-completion-timeout 'Timed out waiting for the observed job attempt to complete' yes
 
 for scenario in same-web same-db; do
   run_case "$scenario" replacement 1 'must change both container IDs'

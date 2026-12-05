@@ -3,6 +3,7 @@ set -euo pipefail
 
 proof_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 project_dir=${proof_dir%/*}
+job_uuid_pattern='[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
 
 # shellcheck source=deployment/project-planning/lifecycle.sh
 source "$project_dir/lifecycle.sh"
@@ -192,13 +193,15 @@ verify_workload_policies() {
     namespace="/proc/$pid/ns/net"
 
     # Observe each running workload directly, not just its configured network mode.
-    verify_isolated_routes "$namespace"
-    verify_default_deny "$namespace" "$service during $phase"
+    verify_isolated_routes "$namespace" || return
+    verify_default_deny "$namespace" "$service during $phase" || return
     after=$(workload_process "$service") || return
     [[ $after == "$before" ]] || die "$service changed during $phase policy observations."
   done
 
-  printf 'Verified workload default-deny policies and routes during %s.\n' "$phase"
+  if [[ $phase != job ]]; then
+    printf 'Verified workload default-deny policies and routes during %s.\n' "$phase"
+  fi
 }
 
 verify_egress() {
@@ -269,35 +272,86 @@ verify_egress() {
 }
 
 rails_fixture() {
-  local file=$1 tag=$2 output
+  local file=$1 tag=$2 service=${3:-web} output
 
-  output=$(compose exec -T -e RAILS_LOG_LEVEL=warn web bash /opt/durable-memory/openproject.sh \
+  output=$(compose exec -T -e RAILS_LOG_LEVEL=warn "$service" bash /opt/durable-memory/openproject.sh \
     bundle exec rails runner - <"$proof_dir/$file") || return
   printf '%s\n' "$output" | awk -v tag="$tag" \
     '$1 == tag { print substr($0, length(tag) + 2); hits++ } END { if (hits != 1) exit 1 }'
 }
 
+job_observation_record() {
+  local job=$1 LC_ALL=C row timestamp='[0-9]{1,14}\.[0-9]{6}'
+
+  if IFS= read -r -d '' row; then
+    return 1
+  fi
+
+  row=${row%$'\n'}
+
+  if [[ $row != waiting && $row != invalid &&
+    ! $row =~ ^finished\|$job\|$job_uuid_pattern$ &&
+    ! $row =~ ^active\|$job\|$job_uuid_pattern\|[1-9][0-9]{0,9}\|$timestamp\|$timestamp$ ]]; then
+    return 1
+  fi
+
+  printf '%s\n' "$row"
+}
+
+observe_job_attempt() {
+  local job=$1
+
+  compose exec -T -e PGCONNECT_TIMEOUT=3 -e 'PGOPTIONS=-c statement_timeout=3000' database \
+    psql -XAtq --username postgres --dbname openproject --set ON_ERROR_STOP=1 --set "job_id=$job" \
+    <"$proof_dir/network-isolation/job-attempt.sql" | job_observation_record "$job"
+}
+
 verify_worker() {
-  local job row attempt
+  local worker observed_worker job active observation execution poll
 
-  job=$(rails_fixture network-isolation/job.rb DURABLE_MEMORY_JOB) || return
-  [[ $job =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] || die 'Bad test job ID.'
-  verify_workload_policies job
+  worker=$(workload_process worker) || die 'Cannot identify the designated worker.'
+  job=$(rails_fixture network-isolation/job.rb DURABLE_MEMORY_JOB worker) || return
+  [[ $job =~ ^$job_uuid_pattern$ ]] || die 'Bad test job ID.'
 
-  for ((attempt = 0; attempt < 40; attempt++)); do
-    row=$(compose exec -T database psql -XAtq --username postgres --dbname openproject \
-      --set ON_ERROR_STOP=1 --command \
-      "SELECT count(*) FROM good_jobs WHERE active_job_id = '$job' AND performed_at IS NOT NULL AND finished_at IS NOT NULL AND error IS NULL;") || return
+  active=
 
-    if [[ $row == 1 ]]; then
-      printf 'Rails used the private non-superuser PostgreSQL connection and the worker completed the job.\n'
+  for ((poll = 0; poll < 30; poll++)); do
+    observation=$(observe_job_attempt "$job") || die 'Job attempt observation unavailable before namespace checks.'
+
+    case $observation in
+      active\|*) active=$observation; break ;;
+      waiting) sleep 1 ;;
+      *) die 'The designated job did not enter its first execution before namespace checks.' ;;
+    esac
+  done
+
+  [[ -n $active ]] || die 'Timed out waiting for active execution of the designated job.'
+
+  verify_workload_policies job || return
+
+  # The fixture issues this query once per attempt. Matching the same active
+  # PostgreSQL backend and query generation at both ends bounds the interval.
+  observation=$(observe_job_attempt "$job") || die 'Job attempt observation unavailable after namespace checks.'
+  [[ $observation == "$active" ]] || die 'Job attempt did not remain active throughout namespace checks.'
+  observed_worker=$(workload_process worker) || die 'Cannot reidentify the designated worker.'
+  [[ $observed_worker == "$worker" ]] || die 'The designated worker changed during job observations.'
+  execution=${active#active|"$job"|}
+  execution=${execution%%|*}
+
+  for ((poll = 0; poll < 30; poll++)); do
+    observation=$(observe_job_attempt "$job") || die 'Job attempt observation unavailable while checking completion.'
+
+    if [[ $observation == "finished|$job|$execution" ]]; then
+      printf 'Verified workload default-deny policies and routes during job.\n'
+      printf 'Rails used private non-superuser PostgreSQL and completed job %s (attempt %s).\n' "$job" "$execution"
       return 0
     fi
 
+    [[ $observation == "$active" || $observation == waiting ]] || die 'The designated job attempt changed or failed before completion.'
     sleep 1
   done
 
-  die 'The worker did not complete the designated persisted job.'
+  die 'Timed out waiting for the observed job attempt to complete.'
 }
 
 check_replacement() {

@@ -23,6 +23,14 @@ x-probe: &probe
   entrypoint: [/opt/checks/bin/python, /checks/probe.py]
 
 services:
+  worker:
+    volumes:
+      - type: bind
+        source: ./proof/network-isolation/isolation_proof_job.rb
+        target: /app/config/initializers/isolation_proof_job.rb
+        read_only: true
+        bind:
+          create_host_path: false
   host-probe:
     <<: *probe
     network_mode: host

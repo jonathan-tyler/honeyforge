@@ -11,7 +11,7 @@ expected = {
 
 raise "Not connected to the expected private, non-superuser database session" unless connection == expected
 
-job = Notifications::CreateDateAlertsNotificationsJob.set(wait: 5.seconds).perform_later(User.admin.first!)
+job = IsolationProofJob.perform_later
 raise "Could not enqueue the disposable job" unless job.successfully_enqueued?
 
 puts "DURABLE_MEMORY_JOB #{job.job_id}"

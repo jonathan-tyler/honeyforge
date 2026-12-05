@@ -32,8 +32,9 @@ bash proof/check-case-selection
 ```
 
 This check invokes the proof runner for each selector and `all` with controlled
-external commands. It checks dispatch, fixture use, and selected failures at
-the host and receiver boundaries. It doesn't exercise the real provider or any
+external commands. It checks dispatch, fixture use, host and receiver failures,
+and whether the runner accepts only the same active job attempt before and
+after the namespace checks. It does not exercise the real provider or any
 proof resource.
 
 In the socket-free Dev Container, run the probe unit tests with the workspace
@@ -57,8 +58,9 @@ DURABLE_MEMORY_PROJECT=opconfig DURABLE_MEMORY_PORT=19080 \
 Render the combined configuration by adding `-f proof/openproject.test.compose.yaml`
 after the provider file and `--profile checks` before `config`. Keep the
 provider file first: the overlay's bind sources are relative to its directory.
-The overlay must not change the provider's services, ports, private bridge or
-stores. A successful parse does not demonstrate runtime-provider compatibility.
+The overlay adds a read-only fixture to the worker without replacing its
+existing mounts or changing the provider's ports, private bridge or stores.
+A successful parse does not demonstrate runtime-provider compatibility.
 
 ## Prepare a disposable runtime host
 
@@ -110,13 +112,18 @@ bash proof/run all
   failure does not count as TCP denial.
 - `egress`: inspect the keeper namespaces before workload startup, then observe
   default-deny policies and routes directly in the web, worker, and database
-  namespaces just after workload start, after the designated job is enqueued,
-  and at steady state. Observe private PostgreSQL TCP, a persisted API write,
-  and a completed background job. The job-phase observation does not establish
-  that the designated job was executing concurrently. Pair TCP, UDP, and DNS
-  route denials with independently reachable peer and simulated-public
-  receivers, then distinguish route denials from firewall drops on the database
-  link, including UDP port 53.
+  namespaces just after workload start, during the designated job attempt, and
+  at steady state. A proof-only worker job issues a single bounded PostgreSQL
+  sleep from its `perform` method. The runner requires the same GoodJob
+  execution and active PostgreSQL statement before and after the job-phase
+  namespace checks, the same worker process, and successful completion of
+  that attempt. A missing, changed, or already finished observation fails the
+  case. No unrelated job is gated.
+
+  Observe private PostgreSQL TCP and a persisted API write. Pair TCP, UDP, and
+  DNS route denials with independently reachable peer and simulated-public
+  receivers, then distinguish route denials from firewall drops on the
+  database link, including UDP port 53.
 - `replacement`: replace both web and database containers without reseeding.
   Compare record and attachment identities, lock version and downloaded bytes,
   perform another write, and repeat the isolation probes.
