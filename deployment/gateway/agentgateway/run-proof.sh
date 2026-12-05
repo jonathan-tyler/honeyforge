@@ -17,13 +17,16 @@ project="agentgateway-proof-${uuid//-/}"
 owner="io.honeyforge.agentgateway.proof=$project"
 export AGENTGATEWAY_FIXTURE_PROJECT="$project"
 
-# Keep host subscription mounts out of the fixture without changing host configuration.
-engine=(podman --remote=false --default-mounts-file=/dev/null)
-compose=(podman-compose "--podman-args=${engine[*]:1}" --in-pod=false --no-cleanup
-    --podman-run-args='--image-volume=ignore --http-proxy=false --read-only-tmpfs=false'
-    --env-file /dev/null --file "$directory/compose.yaml" --project-name "$project" --profile proof)
-
 services=(gateway mcp-upstream model-upstream excluded-upstream)
+
+dispose_policy() {
+    rm -f -- "$policy/runtime" "$policy/checked-state.jq" "$policy/crun" \
+        "$policy/"*.{init,start,started} || return "$?"
+    rmdir -- "$policy/hooks" "$policy/cdi" "$policy" || {
+        printf 'Check retained policy directory: %s\n' "$policy" >&2
+        return 1
+    }
+}
 
 owned_containers() {
     "${engine[@]}" ps --all --filter "label=$owner" --format '{{.ID}}' --no-trunc
@@ -71,10 +74,11 @@ cleanup() {
     must_be_absent network "${project}_excluded" || cleanup_failed=1
 
     if (( cleanup_failed )); then
-        printf 'Teardown is not verified for owner %s\n' "$owner" >&2
+        printf 'Teardown is not verified for owner %s; retaining %s\n' "$owner" "$policy" >&2
         exit 1
     fi
 
+    dispose_policy || exit "$?"
     printf 'Teardown verified: owner=%s, no retained containers or networks\n' "$owner"
     exit "$result"
 }
@@ -93,8 +97,19 @@ inspect_networks() {
     fi
 
     "${engine[@]}" network inspect "${networks[@]}" |
-        jq -esc --arg project "$project" --arg first "${networks[0]}" --arg second "${networks[1]}" \
+        jq -escS --arg project "$project" --arg first "${networks[0]}" --arg second "${networks[1]}" \
             -f "$directory/private-networks.jq"
+}
+
+guard_networks() {
+    local observed
+
+    observed=$(inspect_networks) || return "$?"
+
+    if [[ $observed != "$networks" ]]; then
+        printf 'Private network identities changed for %s\n' "$owner" >&2
+        return 1
+    fi
 }
 
 prepare_container() {
@@ -103,34 +118,73 @@ prepare_container() {
     readback=$("${engine[@]}" container inspect "${project}_${service}_1") || return "$?"
 
     if ! id=$(jq -ers --arg project "$project" --arg service "$service" --arg id "" \
+        --arg runtime "$runtime" \
         -f "$directory/start-subject.jq" <<< "$readback"); then
         printf 'Expected a newly created, dependency-free container for %s\n' "$service" >&2
         return 1
     fi
 
+    "$runtime" check-policy || return "$?"
+    (set -o noclobber; : > "$policy/$id.init") || return "$?"
     "${engine[@]}" container init "$id" >&2 || return "$?"
+
+    if [[ -e $policy/$id.init ]]; then
+        printf 'Initialization bypassed the checked OCI runtime for %s\n' "$id" >&2
+        return 1
+    fi
+
     printf '%s\n' "$id"
 }
 
 guard_start() {
-    local service=$1 id=$2 networks=$3 readback oci
+    local service=$1 id=$2 readback oci spec digest bindings
 
     readback=$("${engine[@]}" container inspect "$id") || return "$?"
 
     if ! oci=$(jq -ers --arg project "$project" --arg service "$service" --arg id "$id" \
+        --arg runtime "$runtime" \
         -f "$directory/start-subject.jq" <<< "$readback") || [[ ! -f $oci || -L $oci ]]; then
         printf 'Missing initialized container or exact OCI configuration for %s (%s)\n' "$service" "$id" >&2
         return 1
     fi
 
-    jq -es --arg project "$project" --arg service "$service" \
-        --arg id "$id" --arg directory "$directory" --argjson networks "$networks" \
-        --slurpfile spec "$oci" -f "$directory/bindings.jq" <<< "$readback"
+    spec=$(< "$oci") || return "$?"
+    digest=$(printf '%s' "$spec" | sha256sum) || return "$?"
+    bindings=$(printf '%s\n%s\n' "$readback" "$spec" |
+        jq -ecs --arg project "$project" --arg service "$service" \
+            --arg id "$id" --arg directory "$directory" --argjson networks "$networks" \
+            -f "$directory/bindings.jq") || return "$?"
+
+    (set -o noclobber; jq -ec --arg oci "$oci" --arg digest "${digest%% *}" \
+        '{pid, $oci, $digest}' <<< "$bindings" > "$policy/$id.start") || return "$?"
+    printf '%s\n' "$bindings"
 }
 
+start_checked() {
+    local id
+
+    guard_networks || return "$?"
+    "$runtime" check-policy || return "$?"
+    "${engine[@]}" start "$@" || return "$?"
+
+    for id in "$@"; do
+        [[ $id == --attach ]] && continue
+
+        if [[ ! -f $policy/$id.started ]]; then
+            printf 'Start bypassed the checked OCI runtime for %s\n' "$id" >&2
+            return 1
+        fi
+    done
+}
+
+podman_path=$(type -P podman)
+crun_path=$(type -P crun)
+build_notes=$(LC_ALL=C readelf -n "$podman_path")
+
 if [[ $(podman-compose --dry-run --version) != 'podman-compose version 1.6.0' ||
-      $("${engine[@]}" --version) != 'podman version 5.8.9' ]]; then
-    printf 'The proof requires Podman Compose 1.6.0 and Podman 5.8.9.\n' >&2
+      $("$podman_path" --remote=false --version) != 'podman version 5.8.9' ||
+      $build_notes != *'Build ID: e3060dad124cb92ec142eb56cd7e7a92a4823b0f'* ]]; then
+    printf 'The proof requires Podman Compose 1.6.0 and the checked Fedora Podman 5.8.9 build.\n' >&2
     exit 1
 fi
 
@@ -139,6 +193,32 @@ for file in config.yaml standin.py probe.py; do
         printf 'Expected a regular fixture source: %s\n' "$directory/$file" >&2
         exit 1
     fi
+done
+
+policy_parent=$(cd -- "${TMPDIR:-/tmp}" && pwd -P)
+policy=$(mktemp -d "$policy_parent/agentgateway-proof.XXXXXXXX")
+trap 'result=$?; dispose_policy || exit 1; exit "$result"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+runtime="$policy/runtime"
+mkdir -- "$policy/hooks" "$policy/cdi"
+cp -- "$directory/checked-runtime.sh" "$runtime"
+cp -- "$directory/checked-state.jq" "$policy/"
+chmod 700 "$runtime"
+ln -s -- "$crun_path" "$policy/crun"
+
+# Override fallback mount, hook, and CDI policy in every local engine process.
+engine=("$podman_path" --remote=false --default-mounts-file=/dev/null
+    "--hooks-dir=$policy/hooks" "--cdi-spec-dir=$policy/cdi" "--runtime=$runtime")
+
+compose=(podman-compose "--podman-path=$podman_path" --in-pod=false --no-cleanup
+    --podman-run-args='--image-volume=ignore --http-proxy=false --read-only-tmpfs=false'
+    --env-file /dev/null --file "$directory/compose.yaml" --project-name "$project" --profile proof)
+
+for option in "${engine[@]:1}"; do
+    # Compose uses shlex.split, not Bash's printf %q syntax.
+    compose+=("--podman-args='${option//\'/\'\\\'\'}'")
 done
 
 existing_containers=$(owned_containers)
@@ -152,9 +232,8 @@ for service in "${services[@]}" probe; do
 done
 
 trap 'cleanup "$?"' EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
 
+"$runtime" check-policy
 printf 'Project=%s; intended private listener=http://gateway:8080; no named volumes\n' "$project"
 "${compose[@]}" up --no-start --no-build --no-recreate "${services[@]}" probe
 
@@ -168,15 +247,15 @@ for service in "${services[@]}"; do
 done
 
 for index in "${!services[@]}"; do
-    guard_start "${services[index]}" "${service_ids[index]}" "$networks"
+    guard_start "${services[index]}" "${service_ids[index]}"
 done
 
-"${engine[@]}" start "${service_ids[@]}"
+start_checked "${service_ids[@]}"
 
-networks=$(inspect_networks)
+guard_networks
 probe_id=$(prepare_container probe)
-guard_start probe "$probe_id" "$networks"
-"${engine[@]}" start --attach "$probe_id" </dev/null
+guard_start probe "$probe_id"
+start_checked --attach "$probe_id" </dev/null
 
 probe_exit=$("${engine[@]}" container inspect \
     --format '{{.Id}} {{.State.Status}} {{.State.ExitCode}}' "$probe_id")

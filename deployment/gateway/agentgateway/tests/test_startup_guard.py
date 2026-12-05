@@ -12,6 +12,9 @@ import pytest
 from podman_model import CONTAINERS
 
 FIXTURE = Path(__file__).resolve().parents[1]
+POLICY_HOME = "engine's policy"
+HARNESS_ENTRIES = {"bin", "calls.jsonl", "oci-calls.jsonl", "probe-readback", POLICY_HOME}
+POLICY_OPTIONS = ("--hooks-dir=", "--cdi-spec-dir=", "--runtime=")
 OWNED_TEARDOWN_IDS = {
     "container": [digit * 64 for digit in "12345"],
     "network": [digit * 64 for digit in "ab"],
@@ -23,9 +26,26 @@ def run_proof(
     tmp_path: Path, fault: str = "", *, allow_retained_resources: bool = False
 ) -> tuple[subprocess.CompletedProcess[str], list[list[str]]]:
     commands = tmp_path / "bin"
-    commands.mkdir()
+    policy_home = tmp_path / POLICY_HOME
 
-    for name in ("bash", "dirname", "jq", "podman-compose"):
+    commands.mkdir()
+    policy_home.mkdir()
+
+    for name in (
+        "bash",
+        "dirname",
+        "jq",
+        "podman-compose",
+        "mktemp",
+        "mkdir",
+        "cp",
+        "chmod",
+        "ln",
+        "rm",
+        "rmdir",
+        "sha256sum",
+        "mv",
+    ):
         if name == "podman-compose" and fault == "compose:wrong-version":
             shim = commands / name
             _ = shim.write_text(
@@ -44,10 +64,14 @@ def run_proof(
     _ = shutil.copyfile(Path(__file__).with_name("podman_model.py"), commands / "podman")
     (commands / "podman").chmod(0o755)
 
+    for name in ("readelf", "crun"):
+        (commands / name).symlink_to("podman")
+
     # No inherited shell startup files, provider overrides, or fallback engine path.
     env = {
         "PATH": str(commands),
         "HOME": str(tmp_path),
+        "TMPDIR": str(policy_home),
         "PYTHONDONTWRITEBYTECODE": "1",
         "MODEL_DIR": str(tmp_path),
         "MODEL_FAULT": fault,
@@ -64,23 +88,36 @@ def run_proof(
         timeout=25,
         check=False,
     )
-    trace_file = tmp_path / "calls.jsonl"
-    raw_calls = (
-        [cast("list[str]", json.loads(line)) for line in trace_file.read_text().splitlines()]
-        if trace_file.exists()
-        else []
-    )
+    raw_calls = recorded_calls(tmp_path, "calls.jsonl")
     engine_options = {"--remote=false", "--default-mounts-file=/dev/null"}
-    trace = [[arg for arg in call if arg not in {*engine_options, ""}] for call in raw_calls]
+    trace = [
+        [
+            arg
+            for arg in call
+            if arg not in {*engine_options, ""} and not arg.startswith(POLICY_OPTIONS)
+        ]
+        for call in raw_calls
+    ]
 
     if not allow_retained_resources:
-        assert {item.name for item in tmp_path.iterdir()} <= {"bin", "calls.jsonl"}
+        assert {item.name for item in tmp_path.iterdir()} <= HARNESS_ENTRIES
+        assert not any(policy_home.iterdir())
 
     for raw_call, call in zip(raw_calls, trace, strict=True):
         if call[0] in {"create", "start", "run"} or call[:2] == ["container", "init"]:
             assert engine_options <= set(raw_call)
 
     return result, trace
+
+
+def recorded_calls(state: Path, log_name: str) -> list[list[str]]:
+    file = state / log_name
+
+    return (
+        [cast("list[str]", json.loads(line)) for line in file.read_text().splitlines()]
+        if file.exists()
+        else []
+    )
 
 
 def start_calls(trace: list[list[str]]) -> list[list[str]]:
@@ -106,6 +143,18 @@ def test_only_initialized_and_inspected_ids_are_started(tmp_path: Path) -> None:
     assert len(creates) == 5
     assert not any(call[0] in {"pull", "build", "pod", "run"} for call in trace)
 
+    raw_calls = recorded_calls(tmp_path, "calls.jsonl")
+
+    for prefix in POLICY_OPTIONS:
+        restrictions = [
+            [arg for arg in raw if arg.startswith(prefix)]
+            for raw, call in zip(raw_calls, trace, strict=True)
+            if call[0] in {"create", "start"} or call[:2] == ["container", "init"]
+        ]
+
+        assert len(restrictions[0]) == 1
+        assert all(options == restrictions[0] for options in restrictions)
+
     for call in creates:
         assert {
             "--pull=never",
@@ -115,14 +164,18 @@ def test_only_initialized_and_inspected_ids_are_started(tmp_path: Path) -> None:
         } <= set(call)
         assert trace.index(call) < trace.index(service_start)
 
+    oci_calls = recorded_calls(tmp_path, "oci-calls.jsonl")
+
     for container_id, start in [(key, service_start) for key in service_ids] + [
         (probe_id, probe_start)
     ]:
         init = trace.index(["container", "init", container_id])
         inspect = trace.index(["container", "inspect", container_id])
+        subject_calls = [call[0] for call in oci_calls if call[1] == container_id]
 
         assert init < inspect < trace.index(start)
         assert any(call[:2] == ["network", "inspect"] for call in trace[:init])
+        assert subject_calls == ["create", "state", "start"]
 
     assert trace.index(service_start) < trace.index(["container", "inspect", probe_id])
     assert any(
@@ -138,9 +191,12 @@ def test_only_initialized_and_inspected_ids_are_started(tmp_path: Path) -> None:
         "missing-oci",
         "absent-oci-file",
         "lost-initialization",
+        "missing-pid",
+        "wrong-runtime",
         "missing-mount",
         "writable-mount",
         "extra-mount",
+        "oci-hook",
         "missing-network",
         "no-endpoint",
         "wrong-network-id",
@@ -156,12 +212,68 @@ def test_unverified_subject_does_not_start(tmp_path: Path, role: str, fault: str
     assert ["container", "inspect", CONTAINERS[role]] in trace, result.stderr
     assert result.returncode != 0
 
+    assert_expected_starts(starts, role)
+
+
+def assert_expected_starts(starts: list[list[str]], role: str) -> None:
     if role == "gateway":
         assert not starts
     else:
         assert len(starts) == 1
         assert starts[0][0] == "start"
         assert set(starts[0][1:]) == set(CONTAINERS.values()) - {CONTAINERS["probe"]}
+
+
+@pytest.mark.parametrize("role", ["gateway", "probe"])
+@pytest.mark.parametrize("fault", ["tainted-hooks", "tainted-cdi", "nonprivate-after-init"])
+def test_changed_policy_or_network_refuses_the_start_call(
+    tmp_path: Path, role: str, fault: str
+) -> None:
+    tainted_policy = fault.startswith("tainted-")
+    result, trace = run_proof(tmp_path, f"{role}:{fault}", allow_retained_resources=tainted_policy)
+
+    assert ["container", "inspect", CONTAINERS[role]] in trace, result.stderr
+    assert result.returncode != 0
+    assert_expected_starts(start_calls(trace), role)
+
+    if tainted_policy:
+        assert len(list((tmp_path / POLICY_HOME).glob("*/*/.foreign.json"))) == 1
+        assert {item.name for item in tmp_path.iterdir()} <= HARNESS_ENTRIES
+
+
+@pytest.mark.parametrize("role", ["gateway", "probe"])
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "late-reinit",
+        "late-state",
+        "late-id",
+        "late-pid",
+        "late-bundle",
+        "late-spec",
+        "bypass-start",
+    ],
+)
+def test_late_change_cannot_enter_the_oci_workload(tmp_path: Path, role: str, fault: str) -> None:
+    result, trace = run_proof(tmp_path, f"{role}:{fault}")
+    container_id = CONTAINERS[role]
+    oci_calls = recorded_calls(tmp_path, "oci-calls.jsonl")
+
+    assert any(container_id in call[1:] for call in start_calls(trace))
+    assert result.returncode != 0
+
+    expected = ["create"] if fault in {"late-reinit", "bypass-start"} else ["create", "state"]
+
+    assert [call[0] for call in oci_calls if call[1] == container_id] == expected
+
+
+@pytest.mark.parametrize("role", ["gateway", "probe"])
+def test_initialization_must_use_the_checked_runtime(tmp_path: Path, role: str) -> None:
+    result, trace = run_proof(tmp_path, f"{role}:bypass-init")
+
+    assert ["container", "init", CONTAINERS[role]] in trace, result.stderr
+    assert result.returncode != 0
+    assert_expected_starts(start_calls(trace), role)
 
 
 def test_network_must_be_private_before_start(tmp_path: Path) -> None:
@@ -207,7 +319,7 @@ def test_stopped_probe_with_zero_exit_is_terminal(tmp_path: Path) -> None:
     assert result.returncode == 0, result.stderr
 
 
-@pytest.mark.parametrize("provider", ["compose", "engine"])
+@pytest.mark.parametrize("provider", ["compose", "engine", "build"])
 def test_wrong_provider_is_refused_before_preparation(tmp_path: Path, provider: str) -> None:
     result, trace = run_proof(tmp_path, f"{provider}:wrong-version")
 
@@ -243,11 +355,10 @@ def teardown_observation(
 ) -> tuple[list[str], list[str]]:
     prefix = ["rm", "--force"] if kind == "container" else ["network", "rm"]
     removed = sorted(call[-1] for call in trace if call[:-1] == prefix)
-    harness_entries = {"bin", "calls.jsonl", "probe-readback"}
     retained = sorted(
         item.name
         for item in state.iterdir()
-        if item.name not in harness_entries and item.is_dir() == (kind == "container")
+        if item.name not in HARNESS_ENTRIES and item.is_dir() == (kind == "container")
     )
 
     return removed, retained

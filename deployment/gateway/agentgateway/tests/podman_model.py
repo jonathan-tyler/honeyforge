@@ -4,6 +4,7 @@
 import json
 import os
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 from typing import cast
@@ -18,6 +19,7 @@ CONTAINERS = {
     "probe": "5" * 64,
 }
 NETWORKS = {"routes": "a" * 64, "excluded": "b" * 64}
+PIDS = {container_id: index for index, container_id in enumerate(CONTAINERS.values(), 100)}
 
 
 def oci_file(state: Path, container_id: str) -> Path:
@@ -116,6 +118,8 @@ def initialized_bindings(
         },
         "mounts": mounts,
     }
+    if fault == "oci-hook":
+        spec["hooks"] = {"prestart": [{"path": "/unapproved-hook"}]}
 
     if fault == "absent-oci-file":
         oci.unlink(missing_ok=True)
@@ -132,6 +136,7 @@ def initialized_bindings(
         "State": {
             "Status": "created" if fault == "lost-initialization" else "initialized",
             "Running": False,
+            "Pid": 0 if fault == "missing-pid" else PIDS[container_id],
         },
         "Mounts": [{"Type": "bind", "Source": source, "Destination": destination, "RW": False}],
         "NetworkSettings": {"SandboxKey": netns, "Networks": attachments},
@@ -213,13 +218,82 @@ def model_network(
     return 0
 
 
+def model_crun(state: Path, args: list[str], fault: str) -> int:
+    action, container_id = args
+    assert container_id in PIDS
+
+    with (state / "oci-calls.jsonl").open("a") as log:
+        _ = log.write(json.dumps(args) + "\n")
+
+    match action:
+        case "create":
+            oci_file(state, container_id).parent.mkdir(parents=True)
+        case "state":
+            bundle = state if fault == "late-bundle" else oci_file(state, container_id).parent
+
+            print(
+                json.dumps(
+                    {
+                        "id": "f" * 64 if fault == "late-id" else container_id,
+                        "status": "stopped" if fault == "late-state" else "created",
+                        "pid": PIDS[container_id] + int(fault == "late-pid"),
+                        "bundle": str(bundle),
+                    }
+                )
+            )
+        case "start":
+            (state / container_id / "started").touch()
+        case _:
+            raise AssertionError(f"Unexpected runtime call: {args}")
+
+    return 0
+
+
+def call_checked_runtime(runtime: str, action: str, container_id: str) -> int:
+    assert private_policy_path(runtime).is_file()
+
+    # Model a global runtime option for both the original command and its state read.
+    return subprocess.run(
+        [runtime, "--root", "/modeled/oci/state", action, container_id], check=False
+    ).returncode
+
+
+def private_policy_path(value: str) -> Path:
+    target = Path(value)
+    parent = Path(os.environ["TMPDIR"]).resolve()
+
+    assert target != parent and target.resolve().is_relative_to(parent), value
+
+    return target
+
+
 def main() -> int:
     raw_args = sys.argv[1:]
-    global_args = {"--remote=false", "--default-mounts-file=/dev/null", ""}
-    args = [arg for arg in raw_args if arg not in global_args]
     state = Path(os.environ["MODEL_DIR"])
-    project = os.environ["AGENTGATEWAY_FIXTURE_PROJECT"]
     fault_service, _, fault = os.environ["MODEL_FAULT"].partition(":")
+
+    if Path(sys.argv[0]).name == "readelf":
+        assert raw_args == ["-n", str(state / "bin/podman")]
+        build = (
+            "unchecked" if fault_service == "build" else "e3060dad124cb92ec142eb56cd7e7a92a4823b0f"
+        )
+
+        print(f"Build ID: {build}")
+        return 0
+
+    if Path(sys.argv[0]).name == "crun":
+        assert raw_args[:2] == ["--root", "/modeled/oci/state"]
+        issue = fault if CONTAINERS.get(fault_service) == raw_args[-1] else ""
+
+        return model_crun(state, raw_args[2:], issue)
+
+    global_args = {"--remote=false", "--default-mounts-file=/dev/null", ""}
+    policy_args = ("--hooks-dir=", "--cdi-spec-dir=", "--runtime=")
+    args = [arg for arg in raw_args if arg not in global_args and not arg.startswith(policy_args)]
+    runtime = next(
+        (arg.removeprefix("--runtime=") for arg in raw_args if arg.startswith("--runtime=")), ""
+    )
+    project = os.environ["AGENTGATEWAY_FIXTURE_PROJECT"]
     names = {f"{project}_{role}_1": container_id for role, container_id in CONTAINERS.items()}
     network_names = {f"{project}_{role}": network_id for role, network_id in NETWORKS.items()}
     probe_readback = state / "probe-readback"
@@ -240,6 +314,10 @@ def main() -> int:
             print("\n".join(listed_ids(args, label_files, unscoped=cleanup_fault == "container")))
         case ["network", *network_args]:
             issue = fault if fault_service == "network" else ""
+            changed_network = state / CONTAINERS.get(fault_service, "-") / "nonprivate"
+
+            if changed_network.exists():
+                issue = "nonprivate"
 
             if network_args[0] == "exists":
                 target = network_args[-1]
@@ -263,6 +341,7 @@ def main() -> int:
 
             container.mkdir()
             _ = (container / "labels.json").write_text(json.dumps({OWNER: project}))
+            _ = (container / "runtime").write_text(runtime)
         case [
             "container",
             "inspect",
@@ -285,7 +364,16 @@ def main() -> int:
             print(reported_id, terminal)
         case ["container", "init", container_id]:
             assert (state / container_id).is_dir()
-            oci_file(state, container_id).parent.mkdir(parents=True)
+            assert (state / container_id / "runtime").read_text() == runtime
+
+            if CONTAINERS.get(fault_service) == container_id and fault == "bypass-init":
+                return 0
+
+            exit_code = call_checked_runtime(runtime, "create", container_id)
+
+            if exit_code != 0:
+                return exit_code
+
             print(container_id)
         case ["container", "inspect", subject]:
             container_id = names.get(subject, subject)
@@ -299,6 +387,7 @@ def main() -> int:
                 "Pod": "",
                 "Dependencies": ["f" * 64] if issue == "dependency" else [],
                 "HostConfig": {"PortBindings": {}},
+                "OCIRuntime": (state / container_id / "runtime").read_text(),
                 "Config": {
                     "Labels": {**read_labels(state / container_id / "labels.json"), ROLE: service}
                 },
@@ -308,16 +397,44 @@ def main() -> int:
                 assert oci_file(state, container_id).parent.is_dir()
                 inspected.update(initialized_bindings(state, project, service, container_id, issue))
 
+                if issue == "wrong-runtime":
+                    inspected["OCIRuntime"] = "crun"
+                elif issue in {"tainted-hooks", "tainted-cdi"}:
+                    prefix = "--hooks-dir=" if issue == "tainted-hooks" else "--cdi-spec-dir="
+                    policy_dir = next(
+                        arg.removeprefix(prefix) for arg in raw_args if arg.startswith(prefix)
+                    )
+
+                    (private_policy_path(policy_dir) / ".foreign.json").touch()
+                elif issue == "nonprivate-after-init":
+                    (state / container_id / "nonprivate").touch()
+
             print(json.dumps([inspected]))
         case ["start", *subjects]:
-            assert all(oci_file(state, key).is_file() for key in subjects if key != "--attach")
+            for key in subjects:
+                if key == "--attach":
+                    continue
+
+                assert oci_file(state, key).is_file()
+                assert (state / key / "runtime").read_text() == runtime
+
+                if key == CONTAINERS.get(fault_service):
+                    if fault == "bypass-start":
+                        continue
+
+                    if fault == "late-reinit":
+                        return call_checked_runtime(runtime, "create", key)
+
+                    if fault == "late-spec":
+                        _ = initialized_bindings(state, project, fault_service, key, "extra-mount")
+
+                exit_code = call_checked_runtime(runtime, "start", key)
+
+                if exit_code != 0:
+                    return exit_code
 
             if fault_service == "probe" and fault == "exit-nonzero" and "--attach" in subjects:
                 return 23
-
-            for key in subjects:
-                if key != "--attach":
-                    (state / key / "started").touch()
         case ["rm", "--force", container_id]:
             shutil.rmtree(state / container_id)
         case _:

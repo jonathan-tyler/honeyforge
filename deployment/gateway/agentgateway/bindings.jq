@@ -64,7 +64,8 @@ def effective_mounts($container; $file):
       all(.[]; fixture_bind($file) or virtual_mount or generated_bind($container));
 
 def container_bindings:
-    if length == 1 and (.[0] | type == "array" and length == 1) and ($spec | length == 1)
+    .[1] as $spec
+    | if length == 2 and (.[0] | type == "array" and length == 1)
     then .[0][0] else error("missing exact container inspection or OCI spec") end
     | . as $container
     | fixture_file as $file
@@ -72,10 +73,10 @@ def container_bindings:
     | if (.Mounts | type == "array" and length == 1 and all(.[]; .Type == "bind" and .RW == false and
              .Source == ($directory + "/" + $file) and .Destination == ("/fixture/" + $file))) and
          attached_networks and
-         ($spec[0] | .root.readonly == true and effective_mounts($container; $file) and
+         ($spec | .root.readonly == true and effective_mounts($container; $file) and
              ([.linux.namespaces[] | select(.type == "network")] == [{"type": "network", "path": $netns}]) and
              (.hooks == null or .hooks == {}))
-      then {id: .Id, service: $service, state: .State.Status, mounts: $spec[0].mounts,
+       then {id: .Id, service: $service, state: .State.Status, pid: .State.Pid, mounts: $spec.mounts,
             networks: (.NetworkSettings.Networks | keys)}
       else error("unverified pre-start bindings for " + $service + " (" + $id + ")") end;
 
