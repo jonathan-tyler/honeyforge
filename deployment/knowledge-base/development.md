@@ -9,7 +9,7 @@ evaluate Lua. Browser-side SilverBullet behavior is unchanged.
 
 ## Prepare rootless Podman
 
-From the Git root on Linux/AMD64, use local rootless Podman 5.8.9, Python 3 and
+From the Git root on Linux/AMD64, use local rootless Podman 5.8.9, Python 3.13+ and
 `ss`. To build and enter the Dev Container, also install the Dev Container CLI
 and Podman Compose. Use a dedicated checkout without private data: it is the
 only host bind in the development container.
@@ -62,7 +62,9 @@ Exit the shell, then run `"$KB_ENGINE" stop <container-id>` when done.
 
 Run these **host** commands from the Git root, using the private Podman setup
 above. Each run allocates a new project name, network, volume and free loopback
-port. Never point the fixture at a real space or reuse its disposable grants.
+port. Run it only on a trusted development host: local processes can reach the
+first-run wizard until it creates the throwaway account. Never point the fixture
+at a real space or reuse its disposable grants.
 
 ```sh
 # Serve until Ctrl+C; prints a local browser URL and a throwaway login.
